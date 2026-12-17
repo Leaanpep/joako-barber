@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Panel del dueño | {{ negocio.nombre }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Manrope:wght@400;500;600;700&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dueno.css') }}">
+</head>
+<body>
+
+{% if not entrado %}
+  <!-- ==================== INICIAR SESIÓN ==================== -->
+  <main class="login">
+    <form class="login-caja" method="post" action="{{ url_for('dueno_entrar') }}">
+      <a class="marca" href="{{ url_for('inicio') }}">Joako <em>barber</em></a>
+      <h1>Panel del dueño</h1>
+      <p>Ingresa para ver las reservas y bloquear clientes.</p>
+      {% for mensaje in get_flashed_messages() %}<p class="aviso error">{{ mensaje }}</p>{% endfor %}
+      <input type="hidden" name="csrf" value="{{ csrf() }}">
+      <input name="usuario" placeholder="Usuario" autocomplete="username" required>
+      <input name="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required>
+      <button class="btn">Entrar</button>
+      <a class="volver" href="{{ url_for('inicio') }}">← Volver a la página</a>
+    </form>
+  </main>
+
+{% else %}
+  <!-- ==================== PANEL ==================== -->
+  <header class="barra">
+    <a class="marca" href="{{ url_for('inicio') }}" target="_blank">Joako <em>barber</em></a>
+    <div class="barra-der">
+      <a class="btn borde chico" href="{{ url_for('dueno') }}">Actualizar</a>
+      <form method="post" action="{{ url_for('dueno_salir') }}">
+        <input type="hidden" name="csrf" value="{{ csrf() }}">
+        <button class="btn borde chico">Salir</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="envoltura">
+    {% for categoria, mensaje in get_flashed_messages(with_categories=true) %}
+      <p class="aviso {{ categoria }}">{{ mensaje }}</p>
+    {% endfor %}
+
+    <div class="resumen">
+      <div><b>{{ total_hoy }}</b><span>Reservas hoy</span></div>
+      <div><b>{{ total_proximas }}</b><span>Próximas</span></div>
+      <div><b>{{ bloqueados | length }}</b><span>Bloqueados</span></div>
+    </div>
+
+    <!-- Caja: cuánto lleva ganado y registrar cortes -->
+    <section>
+      <h2>Caja</h2>
+      <div class="caja">
+        <input type="radio" name="periodo" id="pHoy" checked><label for="pHoy">Hoy</label>
+        <input type="radio" name="periodo" id="pSemana"><label for="pSemana">Semana</label>
+        <input type="radio" name="periodo" id="pMes"><label for="pMes">Mes</label>
+        <div class="caja-numeros p-hoy">
+          <div><span>Ventas de hoy</span><b>{{ caja.hoy.total }}</b></div>
+          <div><span>Cortes</span><b>{{ caja.hoy.cortes }}</b></div>
+        </div>
+        <div class="caja-numeros p-semana">
+          <div><span>Ventas de la semana</span><b>{{ caja.semana.total }}</b></div>
+          <div><span>Cortes</span><b>{{ caja.semana.cortes }}</b></div>
+        </div>
+        <div class="caja-numeros p-mes">
+          <div><span>Ventas del mes</span><b>{{ caja.mes.total }}</b></div>
+          <div><span>Cortes</span><b>{{ caja.mes.cortes }}</b></div>
+        </div>
+      </div>
+
+      <h3 class="sub">Registrar un corte</h3>
+      <p class="nota">Para los clientes que llegan sin reservar. Los que reservaron se marcan con "Atendido" en Próximas reservas.</p>
+      <form class="registrar" method="post" action="{{ url_for('dueno_registrar_corte') }}">
+        <input type="hidden" name="csrf" value="{{ csrf() }}">
+        <div class="servicios-check">
+          {% for s in servicios_caja %}
+            <label><input type="checkbox" name="servicio" value="{{ s.id }}" data-precio="{{ s.minimo }}"><span>{{ s.nombre }}</span></label>
+          {% endfor %}
+        </div>
+        <input name="cliente" placeholder="Cliente (opcional)">
+        <input name="monto" id="montoCorte" inputmode="numeric" placeholder="Cuánto cobraste ($)" required>
+        <button class="btn rojo">Registrar corte</button>
+      </form>
+
+      {% if cortes_hoy %}
+        <h3 class="sub">Cortes de hoy</h3>
+        {% for c in cortes_hoy %}
+          <article class="reserva">
+            <div class="r-hora">{{ c.hora }}</div>
+            <div class="r-datos">
+              <b>{{ c.servicio }}</b>
+              <span>{{ c.cliente or "Sin nombre" }}{% if c.reserva_id %} · reservó por la página{% endif %}</span>
+            </div>
+            <div class="r-acciones">
+              <b class="monto">{{ c.monto | peso }}</b>
+              <form method="post" action="{{ url_for('dueno_borrar_corte', id_corte=c.id) }}"
+                    onsubmit="return confirm('¿Borrar este corte de la caja?')">
+                <input type="hidden" name="csrf" value="{{ csrf() }}">
+                <button class="btn borde chico">Borrar</button>
+              </form>
+            </div>
+          </article>
+        {% endfor %}
+      {% endif %}
+    </section>
+
+    <!-- Demanda: qué días viene más gente -->
+    <section>
+      <h2>Demanda</h2>
+      <p class="nota">Qué tan llenos están los próximos días según las reservas. Pasa el mouse (o toca) un día para ver el detalle.</p>
+      <div class="calendario">
+        {% for n in ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] %}<span class="cal-nombre">{{ n }}</span>{% endfor %}
+        {% for d in demanda %}
+          {% if d.vacio %}<span></span>{% else %}
+            <div class="cal-dia {{ d.nivel }}{{ ' es-hoy' if d.hoy }}" title="{{ d.titulo }}">
+              <b>{{ d.numero }}</b><i></i>
+              <small>{{ '—' if d.nivel == 'cerrado' else d.reservas }}</small>
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="leyenda">
+        <span class="alta">Alta</span><span class="media">Media</span><span class="baja">Baja</span><span class="cerrado">Cerrado</span>
+      </div>
+
+      <h3 class="sub">Promedio de cortes por día</h3>
+      {% if hay_historial_cortes %}
+        <p class="nota">Según los cortes registrados en las últimas 8 semanas.</p>
+        <div class="barras">
+          {% for d in por_dia %}
+            <div><span class="barra-dia"><i style="height: {{ d.alto }}%"></i></span><b>{{ d.promedio }}</b><small>{{ d.dia }}</small></div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="vacio">Aparecerá cuando empieces a registrar cortes.</p>
+      {% endif %}
+    </section>
+
+    <!-- Próximas reservas -->
+    <section id="reservas">
+      <h2>Próximas <em>reservas</em></h2>
+      <p class="nota">Para recordarle la hora a un cliente, toca "Recordar por WhatsApp": se abre WhatsApp con el mensaje listo y solo tienes que enviarlo.</p>
+
+      <details class="agregar-reserva">
+        <summary class="btn chico">+ Agregar reserva</summary>
+        {% if dias_libres %}
+        <form class="nueva-reserva" method="post" action="{{ url_for('dueno_reservar') }}">
+          <input type="hidden" name="csrf" value="{{ csrf() }}">
+          <label>Nombre del cliente<input name="nombre" maxlength="60" required></label>
+          <label>Teléfono (opcional)<input name="telefono" inputmode="tel" placeholder="9 1234 5678"></label>
+          <div class="ancho">
+            <span class="etiqueta-campo">Servicio</span>
+            <div class="servicios-check">
+              {% for s in servicios %}
+                <label><input type="checkbox" name="servicio" value="{{ s.id }}"><span>{{ s.nombre }}</span></label>
+              {% endfor %}
+            </div>
+          </div>
+          <label>Día
+            <select name="fecha" id="nrDia" required>
+              {% for d in dias_libres %}<option value="{{ d.fecha }}">{{ d.titulo }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Hora<select name="hora" id="nrHora" required></select></label>
+          <label class="ancho">Nota (opcional)<input name="nota" maxlength="200" placeholder="ej. reservó por Instagram"></label>
+          <button class="btn rojo ancho">Guardar reserva</button>
+        </form>
+        <div id="horasLibres" data-horas='{{ dias_libres | tojson }}' hidden></div>
+        {% else %}
+        <p class="vacio">No quedan horas libres en los próximos días.</p>
+        {% endif %}
+      </details>
+      {% if not dias %}<p class="vacio">Todavía no hay reservas.</p>{% endif %}
+      {% for dia in dias %}
+        <h3 class="dia">{{ dia.titulo }} <span>{{ dia.reservas | length }}</span></h3>
+        {% for r in dia.reservas %}
+          <article class="reserva">
+            <div class="r-hora">{{ r.hora }}</div>
+            <div class="r-datos">
+              <b>{{ r.nombre }}</b>
+              <span>{{ r.servicio }} · {{ r.precio }}</span>
+              {% if r.telefono %}<a href="https://wa.me/56{{ r.telefono }}" target="_blank">{{ r.telefono | telefono }} ↗</a>
+              {% else %}<span>Sin teléfono</span>{% endif %}
+              {% if r.nota %}<small>“{{ r.nota }}”</small>{% endif %}
+              {% if r.confirmacion == 'confirmada' %}<span class="etiqueta ok">✓ Confirmó que viene</span>
+              {% elif r.recordatorio %}<span class="etiqueta">Recordatorio enviado por WhatsApp</span>{% endif %}
+            </div>
+            <div class="r-acciones">
+              {% if r.fecha == hoy %}
+                {% if r.id in atendidas %}
+                  <span class="atendido-ok">✓ Atendido · {{ atendidas[r.id] }}</span>
+                {% else %}
+                  <form class="atendido" method="post" action="{{ url_for('dueno_atendido', id_reserva=r.id) }}">
+                    <input type="hidden" name="csrf" value="{{ csrf() }}">
+                    <input name="monto" inputmode="numeric" value="{{ precio_minimo(r.precio) or '' }}" placeholder="$" aria-label="Cuánto cobraste">
+                    <button class="btn chico">Atendido ✓</button>
+                  </form>
+                {% endif %}
+              {% endif %}
+              {% if r.telefono %}
+              <form method="post" action="{{ url_for('dueno_whatsapp', id_reserva=r.id) }}" target="_blank"
+                    onsubmit="setTimeout(function () { location.reload(); }, 1500)">
+                <input type="hidden" name="csrf" value="{{ csrf() }}">
+                <button class="btn verde chico">{{ 'Recordar de nuevo' if r.recordatorio else 'Recordar por WhatsApp' }}</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{{ url_for('dueno_cancelar', id_reserva=r.id) }}"
+                    onsubmit="return confirm('¿Cancelar esta reserva? La hora queda libre para otra persona.')">
+                <input type="hidden" name="csrf" value="{{ csrf() }}">
+                <button class="btn borde chico">Cancelar</button>
+              </form>
+              {% if r.telefono %}
+              <form method="post" action="{{ url_for('dueno_bloquear') }}"
+                    onsubmit="return confirm('¿Bloquear este número? También se cancelan sus próximas horas.')">
+                <input type="hidden" name="csrf" value="{{ csrf() }}">
+                <input type="hidden" name="telefono" value="{{ r.telefono }}">
+                <input type="hidden" name="nombre" value="{{ r.nombre }}">
+                <input type="hidden" name="motivo" value="Bloqueado desde la reserva del {{ r.fecha | fecha_corta }}">
+                <button class="btn rojo chico">Bloquear</button>
+              </form>
+              {% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      {% endfor %}
+    </section>
+
+    <!-- Bloqueados -->
+    <section>
+      <h2>Clientes <em>bloqueados</em></h2>
+      <p class="nota">Un número bloqueado no puede reservar desde la página. Al bloquearlo, se cancelan sus próximas horas.</p>
+      <form class="bloquear" method="post" action="{{ url_for('dueno_bloquear') }}">
+        <input type="hidden" name="csrf" value="{{ csrf() }}">
+        <input name="telefono" type="tel" placeholder="Teléfono (ej: 9 1234 5678)" required>
+        <input name="nombre" placeholder="Nombre (opcional)">
+        <input name="motivo" placeholder="Motivo (opcional): ej. reserva para molestar">
+        <button class="btn rojo">Bloquear número</button>
+      </form>
+      {% if not bloqueados %}<p class="vacio">No hay clientes bloqueados.</p>{% endif %}
+      {% for b in bloqueados %}
+        <article class="reserva">
+          <div class="r-datos">
+            <b>{{ b.telefono | telefono }}{% if b.nombre %} · {{ b.nombre }}{% endif %}</b>
+            <span>{% if b.motivo %}{{ b.motivo }} · {% endif %}desde el {{ b.fecha | fecha_corta }}</span>
+          </div>
+          <div class="r-acciones">
+            <form method="post" action="{{ url_for('dueno_desbloquear') }}"
+                  onsubmit="return confirm('¿Desbloquear este número?')">
+              <input type="hidden" name="csrf" value="{{ csrf() }}">
+              <input type="hidden" name="telefono" value="{{ b.telefono }}">
+              <button class="btn borde chico">Desbloquear</button>
+            </form>
+          </div>
+        </article>
+      {% endfor %}
+    </section>
+
+    <!-- Días y horas cerradas -->
+    <section>
+      <h2>Días y horas <em>cerradas</em></h2>
+      <p class="nota">Elige el día. Si no pones horas se cierra el día completo; si pones "desde" y "hasta", solo se cierran esas horas.</p>
+      <form class="cerrar-dia" method="post" action="{{ url_for('dueno_cerrar_dia') }}">
+        <input type="hidden" name="csrf" value="{{ csrf() }}">
+        <label>Día<input name="fecha" type="date" min="{{ hoy }}" required></label>
+        <label>Desde (opcional)<input name="desde" type="time" step="900"></label>
+        <label>Hasta (opcional)<input name="hasta" type="time" step="900"></label>
+        <label class="ancho">Motivo (opcional)<input name="motivo" placeholder="ej. viaje, trámite, médico"></label>
+        <button class="btn rojo">Cerrar</button>
+      </form>
+      {% if not cerrados %}<p class="vacio">No hay días ni horas cerradas.</p>{% endif %}
+      {% for c in cerrados %}
+        <article class="reserva">
+          <div class="r-datos">
+            <b>{{ c.titulo }}</b>
+            <span>{{ c.horas }}{% if c.motivo %} · {{ c.motivo }}{% endif %}</span>
+          </div>
+          <div class="r-acciones">
+            <form method="post" action="{{ url_for('dueno_abrir_dia') if c.tipo == 'dia' else url_for('dueno_abrir_horas') }}"
+                  onsubmit="return confirm('¿Volver a abrir para reservas?')">
+              <input type="hidden" name="csrf" value="{{ csrf() }}">
+              <input type="hidden" name="{{ 'fecha' if c.tipo == 'dia' else 'id' }}" value="{{ c.id }}">
+              <button class="btn borde chico">Abrir</button>
+            </form>
+          </div>
+        </article>
+      {% endfor %}
+    </section>
+
+    <!-- Servicios y precios -->
+    <section id="servicios">
+      <h2>Servicios y <em>precios</em></h2>
+      <p class="nota">Cambia lo que quieras y toca "Guardar cambios". En el precio escribe solo el número (ej. 8000), un rango (ej. 35000 - 55000) o déjalo vacío para que diga "Consultar".</p>
+      <form method="post" action="{{ url_for('dueno_guardar_servicios') }}">
+        <input type="hidden" name="csrf" value="{{ csrf() }}">
+        {% for s in servicios %}
+          {% if loop.first or s.categoria != loop.previtem.categoria %}<h3 class="sub">{{ s.categoria }}</h3>{% endif %}
+          <article class="servicio-fila">
+            <label>Servicio<input name="nombre_{{ s.id }}" value="{{ s.nombre }}" maxlength="40" required></label>
+            <label>Detalle<input name="detalle_{{ s.id }}" value="{{ s.detalle }}" maxlength="80"></label>
+            <label>Precio<input name="precio_{{ s.id }}" value="{{ '' if s.precio == 'Consultar' else s.precio }}" placeholder="Consultar" inputmode="numeric"></label>
+            <button type="button" class="btn borde chico" data-borrar="{{ url_for('dueno_borrar_servicio', id_servicio=s.id) }}"
+                    data-nombre="{{ s.nombre }}">Borrar</button>
+          </article>
+        {% endfor %}
+        <button class="btn guardar-precios">Guardar cambios</button>
+      </form>
+
+      <h3 class="sub">Agregar un servicio</h3>
+      <form class="servicio-fila nuevo" method="post" action="{{ url_for('dueno_agregar_servicio') }}">
+        <input type="hidden" name="csrf" value="{{ csrf() }}">
+        <label>Tipo
+          <select name="categoria">
+            <option>Barbería</option>
+            <option>Color</option>
+          </select>
+        </label>
+        <label>Servicio<input name="nombre" placeholder="ej. Cejas" maxlength="40" required></label>
+        <label>Detalle<input name="detalle" placeholder="ej. Perfilado a navaja" maxlength="80"></label>
+        <label>Precio<input name="precio" placeholder="ej. 2000" inputmode="numeric"></label>
+        <button class="btn rojo chico">Agregar</button>
+      </form>
+    </section>
+
+    <!-- Historial -->
+    <section>
+      <div class="titulo-fila">
+        <h2>Historial</h2>
+        {% if historial %}
+        <form method="post" action="{{ url_for('dueno_borrar_historial') }}"
+              onsubmit="return confirm('¿Borrar todo el historial? Las próximas reservas no se borran. Esto no se puede deshacer.')">
+          <input type="hidden" name="csrf" value="{{ csrf() }}">
+          <button class="btn borde chico">Borrar historial</button>
+        </form>
+        {% endif %}
+      </div>
+      <p class="nota">Las últimas 30 reservas pasadas o canceladas.</p>
+      {% if not historial %}<p class="vacio">Sin historial todavía.</p>{% endif %}
+      <div class="tabla">
+        {% for r in historial %}
+          <div class="fila {{ r.estado }}">
+            <span>{{ r.fecha | fecha_corta }} · {{ r.hora }}</span>
+            <span>{{ r.nombre }}</span>
+            <span>{{ r.servicio }}</span>
+            <span>{{ r.telefono | telefono }}</span>
+            <span class="estado">{{ 'Canceló el cliente' if r.confirmacion == 'cancelo' else ('Cancelada' if r.estado == 'cancelada' else 'Pasada') }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+  </main>
+{% endif %}
+
+<script>
+  // "Agregar reserva": al elegir el día, se muestran solo sus horas libres
+  (function () {
+    const datos = document.getElementById("horasLibres");
+    if (!datos) return;
+    const dias = JSON.parse(datos.dataset.horas);
+    const dia = document.getElementById("nrDia"), hora = document.getElementById("nrHora");
+    function llenarHoras() {
+      const elegido = dias.find(d => d.fecha === dia.value);
+      hora.innerHTML = (elegido ? elegido.horas : []).map(h => `<option>${h}</option>`).join("");
+    }
+    dia.addEventListener("change", llenarHoras);
+    llenarHoras();
+  })();
+
+  // Botón "Borrar" de cada servicio (pregunta antes de borrar)
+  document.querySelectorAll("[data-borrar]").forEach(boton => boton.addEventListener("click", () => {
+    if (!confirm("¿Borrar " + boton.dataset.nombre + "? Ya no se podrá reservar.")) return;
+    boton.form.action = boton.dataset.borrar;
+    boton.form.noValidate = true;
+    boton.form.submit();
+  }));
+
+  // Al marcar servicios en "Registrar un corte", el monto se suma solo (se puede cambiar a mano)
+  (function () {
+    const monto = document.getElementById("montoCorte");
+    if (!monto) return;
+    const casillas = document.querySelectorAll(".servicios-check input");
+    casillas.forEach(c => c.addEventListener("change", () => {
+      let total = 0;
+      casillas.forEach(x => { if (x.checked) total += Number(x.dataset.precio) || 0; });
+      monto.value = total ? total.toLocaleString("es-CL") : "";
+    }));
+  })();
+</script>
+</body>
+</html>

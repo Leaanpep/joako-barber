@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Tu hora | {{ negocio.nombre }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Manrope:wght@400;500;600;700&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dueno.css') }}">
+</head>
+<body>
+  <main class="login">
+    <div class="login-caja">
+      <a class="marca" href="{{ url_for('inicio') }}">Joako <em>barber</em></a>
+      <h1>Tu <em>hora</em></h1>
+
+      {% if mensaje %}<p class="aviso {{ 'error' if not r or r.estado == 'cancelada' else 'ok' }}">{{ mensaje }}</p>{% endif %}
+
+      {% if r %}
+        <div class="cita-datos">
+          <div><span>Nombre</span><b>{{ r.nombre }}</b></div>
+          <div><span>Servicio</span><b>{{ r.servicio }}</b></div>
+          <div><span>Día</span><b>{{ dia }}</b></div>
+          <div><span>Hora</span><b>{{ r.hora }}</b></div>
+          <div><span>Dirección</span><b>{{ negocio.direccion }}</b></div>
+          <div><span>Total</span><b>{{ r.precio }}</b></div>
+        </div>
+
+        {% if r.estado == 'cancelada' %}
+          <p class="aviso error">Esta hora está cancelada.</p>
+          <a class="btn" href="{{ url_for('inicio') }}#agenda">Reservar otra hora</a>
+        {% elif pasada %}
+          <p class="aviso">Esta hora ya pasó.</p>
+        {% else %}
+          {% if r.confirmacion == 'confirmada' %}<p class="aviso ok">✓ Ya confirmaste que vienes.</p>{% endif %}
+          <form method="post" class="cita-botones">
+            {% if r.confirmacion != 'confirmada' %}
+            <button class="btn" name="accion" value="confirmar">Sí, voy a ir</button>
+            {% endif %}
+            <button class="btn borde" name="accion" value="cancelar"
+                    onclick="return confirm('¿Seguro que quieres cancelar tu hora?')">No puedo ir, cancelar</button>
+          </form>
+        {% endif %}
+      {% endif %}
+      <a class="volver" href="{{ url_for('inicio') }}">← Ir a la página</a>
+    </div>
+  </main>
+</body>
+</html>

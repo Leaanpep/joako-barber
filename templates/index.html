@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Joako Barber | Barbero y colorista en Curicó</title>
+  <meta name="description" content="Joako Barber, barbero y colorista en Curicó. Fades, diseños a navaja, visos y globales. Agenda tu hora online.">
+  <meta name="theme-color" content="#ecebe6">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Manrope:wght@400;500;600;700&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
+</head>
+<body>
+
+  <div class="cortina" id="cortina"><span id="cortinaTexto"></span></div>
+  <div class="cursor" id="cursor"><span></span></div>
+  <div class="vista-previa" id="vistaPrevia"><img src="" alt=""></div>
+
+  <!-- ==================== BARRA ==================== -->
+  <header class="barra" id="barra">
+    <a href="#inicio" class="marca" data-nombre="Inicio">Joako <em>barber</em></a>
+    <nav class="barra-links">
+      <a href="#trabajos" data-nombre="Trabajos">Trabajos</a>
+      <a href="#carta" data-nombre="Precios">Precios</a>
+      <a href="#academia" data-nombre="Cursos">Cursos</a>
+      <a href="#contacto" data-nombre="Contacto">Contacto</a>
+    </nav>
+    <a href="#agenda" class="barra-cta" data-nombre="Agenda"><i></i>Agendar hora</a>
+    <button class="barra-menu" id="botonMenu">Menú</button>
+  </header>
+  <div class="menu-panel">
+    <nav>
+      <a href="#trabajos" data-nombre="Trabajos" style="--i:0"><small>01</small>Trabajos</a>
+      <a href="#carta" data-nombre="Precios" style="--i:1"><small>02</small>Precios</a>
+      <a href="#agenda" data-nombre="Agenda" style="--i:2"><small>03</small>Agendar hora</a>
+      <a href="#academia" data-nombre="Cursos" style="--i:3"><small>04</small>Cursos</a>
+      <a href="#contacto" data-nombre="Contacto" style="--i:4"><small>05</small>Contacto</a>
+    </nav>
+    <p>Barbero &amp; colorista · Curicó, Chile · @joakobarber._00</p>
+  </div>
+
+  <!-- ==================== PORTADA ==================== -->
+  <section class="hero envoltura" id="inicio">
+    <div class="hero-meta sube">
+      <span>Barbero &amp; colorista</span>
+      <span>Curicó — Chile</span>
+      <span class="vivo">Agenda abierta</span>
+      <a class="acceso" href="{{ url_for('dueno') }}">Acceso dueño</a>
+    </div>
+    <h1 class="hero-titulo dividir" aria-label="Joako">JOAKO</h1>
+    <div class="hero-bajo">
+      <div class="hero-intro">
+        <p class="sube" style="--d:.5s">Fades limpios, diseños a navaja y <em>color</em> con técnica. Cada corte, pensado para ti.</p>
+        <a href="#agenda" class="boton sube" style="--d:.6s" data-nombre="Agenda">Agenda tu hora <span>→</span></a>
+      </div>
+      <div class="hero-fotos">
+        <figure class="hf-1 destapa" style="--d:.3s"><img src="{{ url_for('static', filename='img/corte1.jpg') }}" alt="Visos con fade" data-parallax="0.08"><figcaption>Visos + fade</figcaption></figure>
+        <figure class="hf-2 destapa" style="--d:.45s"><img src="{{ url_for('static', filename='img/corte5.jpg') }}" alt="Global platinado" data-parallax="0.14"><figcaption>Global</figcaption></figure>
+        <figure class="hf-3 destapa" style="--d:.6s"><img src="{{ url_for('static', filename='img/diseno2.jpg') }}" alt="Diseño en la nuca" data-parallax="0.2"></figure>
+        <a href="#agenda" class="sello" data-nombre="Agenda" aria-label="Agenda tu hora">
+          <svg viewBox="0 0 132 132"><defs><path id="circulo" d="M66,66 m-50,0 a50,50 0 1,1 100,0 a50,50 0 1,1 -100,0"/></defs><text><textPath href="#circulo">Agenda tu hora ✶ Agenda tu hora ✶</textPath></text></svg>
+          <b>↓</b>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CINTA ==================== -->
+  <div class="cinta" aria-hidden="true">
+    <div class="cinta-pista" id="cintaPista">
+      <span>Fades</span><span>diseños</span><span>Visos</span><span>globales</span><span>Barba</span><span>color</span>
+      <span>Fades</span><span>diseños</span><span>Visos</span><span>globales</span><span>Barba</span><span>color</span>
+    </div>
+  </div>
+
+  <!-- ==================== SOBRE MÍ ==================== -->
+  <section class="sobre envoltura">
+    <div class="capitulo sube"><b>01</b>Sobre mí</div>
+    <!-- CAMBIA: texto de presentación -->
+    <p class="declaracion" id="declaracion">Soy joakobarber, tengo 17 años y llevo aproximadamente 3 años dedicándome al mundo de la barbería, una <em>pasión</em> que comenzó como un interés y que con el tiempo se convirtió en algo mucho más grande: mi proyecto, mi motivación y una parte importante de quién soy.</p>
+    <div class="datos-sobre">
+      <div class="dato-sobre sube"><b>Fades y diseños</b><p>Low, mid y high fade, con líneas y diseños a navaja.</p></div>
+      <div class="dato-sobre sube" style="--d:.1s"><b>Colorista</b><p>Visos, globales y color personalizado con teoría del color.</p></div>
+      <div class="dato-sobre sube" style="--d:.2s"><b>Cejas incluidas</b><p>Todo corte de pelo incluye el perfilado de cejas gratis.</p></div>
+    </div>
+  </section>
+
+  <!-- ==================== TRABAJOS ==================== -->
+  <section class="trabajos" id="trabajos">
+    <div class="trabajos-fijo">
+      <div class="trabajos-cabeza envoltura">
+        <div><div class="capitulo"><b>02</b>Trabajos</div><h2 class="titulo">Hecho en <em>la silla</em></h2></div>
+        <div class="contador"><b id="contadorNum">01</b> / <span id="contadorTotal">09</span></div>
+      </div>
+      <div class="pista" id="pista">
+        <figure class="obra" data-cursor="Ver"><div class="obra-img"><img src="{{ url_for('static', filename='img/corte1.jpg') }}" alt="Visos con fade" loading="lazy"></div><figcaption>Visos + fade <span>01</span></figcaption></figure>
+        <figure class="obra" data-cursor="Ver"><div class="obra-img"><img src="{{ url_for('static', filename='img/diseno2.jpg') }}" alt="Diseño en la nuca" loading="lazy"></div><figcaption>Diseño a navaja <span>02</span></figcaption></figure>
+        <figure class="obra" data-cursor="Ver"><div class="obra-img"><img src="{{ url_for('static', filename='img/corte5.jpg') }}" alt="Global platinado" loading="lazy"></div><figcaption>Global platinado <span>03</span></figcaption></figure>
+        <figure class="obra" data-cursor="Ver"><div class="obra-img"><img src="{{ url_for('static', filename='img/corte3.jpg') }}" alt="Fade texturizado" loading="lazy"></div><figcaption>Fade texturizado <span>04</span></figcaption></figure>
+        <figure class="obra" data-cursor="Ver"><div class="obra-img"><img src="{{ url_for('static', filename='img/corte6.jpg') }}" alt="Visos rubios" loading="lazy"></div><figcaption>Visos rubios <span>05</span></figcaption></figure>
+        <figure class="obra" data-cursor="Ver"><div class="obra-img"><img src="{{ url_for('static', filename='img/diseno1.jpg') }}" alt="Diseño lateral" loading="lazy"></div><figcaption>Diseño lateral <span>06</span></figcaption></figure>
+        <figure class="obra" data-cursor="Ver"><div class="obra-img"><img src="{{ url_for('static', filename='img/corte4.jpg') }}" alt="Mid fade" loading="lazy"></div><figcaption>Mid fade <span>07</span></figcaption></figure>
+        <figure class="obra" data-cursor="Ver"><div class="obra-img"><img src="{{ url_for('static', filename='img/diseno3.jpg') }}" alt="Diseño con fade" loading="lazy"></div><figcaption>Diseño + fade <span>08</span></figcaption></figure>
+        <figure class="obra" data-cursor="Ver"><div class="obra-img"><img src="{{ url_for('static', filename='img/corte2.jpg') }}" alt="Visos con fade" loading="lazy"></div><figcaption>Visos + fade <span>09</span></figcaption></figure>
+        <a class="obra-final" href="{{ negocio.instagram }}" target="_blank" data-cursor="Abrir"><h3>Más en Instagram</h3><span>↗</span></a>
+      </div>
+      <div class="progreso"><span id="progresoBarra"></span></div>
+    </div>
+  </section>
+
+  <!-- ==================== LA CARTA (se llena sola desde la CONFIGURACIÓN) ==================== -->
+  <section class="carta envoltura" id="carta">
+    <div class="capitulo sube"><b>03</b>Precios</div>
+    <div class="carta-cabeza">
+      <h2 class="titulo sube">La <em>carta</em></h2>
+      <p class="sube" style="--d:.1s">Precios claros, sin sorpresas al pagar. Toca un servicio para agendarlo directo.</p>
+    </div>
+    <div id="listaCarta"></div>
+  </section>
+
+  <!-- ==================== AGENDA ==================== -->
+  <section class="agenda" id="agenda">
+    <div class="envoltura">
+      <div class="capitulo sube"><b>04</b>Agenda</div>
+      <h2 class="titulo sube">Reserva en <em>un minuto</em></h2>
+      <div class="agenda-grid">
+        <div>
+          <div class="bloque" data-bloque="1">
+            <div class="bloque-cabeza"><span>01</span><h3>¿Qué te hacemos?</h3></div>
+            <div class="chips" id="qServicios"></div>
+          </div>
+          <div class="bloque bloqueado" data-bloque="2">
+            <div class="bloque-cabeza"><span>02</span><h3>¿Qué día te acomoda?</h3></div>
+            <div class="dias" id="qDias"></div>
+          </div>
+          <div class="bloque bloqueado" data-bloque="3">
+            <div class="bloque-cabeza"><span>03</span><h3>¿A qué hora?</h3></div>
+            <div class="chips" id="qHoras"></div>
+          </div>
+          <div class="bloque bloqueado" data-bloque="4">
+            <div class="bloque-cabeza"><span>04</span><h3>¿A nombre de quién?</h3></div>
+            <div class="campos">
+              <input id="fNombre" type="text" placeholder="Tu nombre" autocomplete="name" aria-label="Nombre">
+              <input id="fFono" type="tel" placeholder="Tu teléfono" autocomplete="tel" aria-label="Teléfono">
+              <textarea class="ancho" id="fNota" rows="2" placeholder="Comentario (opcional): ej. mid fade con diseño" aria-label="Comentario"></textarea>
+            </div>
+          </div>
+          <!-- CAMBIA: reglas según lo que decida Joaquín -->
+          <div class="letra-chica">
+            <b>Importante</b>
+            <ul>
+              <li>Si no puedes venir, avisa con al menos 3 horas de anticipación.</li>
+              <li>Con más de 10 minutos de atraso, se puede perder la hora.</li>
+              <li>Si faltas 2 veces sin avisar, para volver a agendar se pide un abono.</li>
+              <li>Tu hora queda reservada al instante. Joaquín la ve en su agenda.</li>
+              <li>Antes de tu hora te llega un recordatorio por WhatsApp.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="ticket-envoltura">
+          <div class="ticket">
+            <div class="ticket-top"><b>Joako barber</b><span>Pre-reserva · <span id="tFecha"></span></span></div>
+            <div class="t-linea" id="tlServicio"><span>Servicio</span><span>—</span></div>
+            <div class="t-linea" id="tlDia"><span>Día</span><span>—</span></div>
+            <div class="t-linea" id="tlHora"><span>Hora</span><span>—</span></div>
+            <div class="t-linea" id="tlCliente"><span>Cliente</span><span>—</span></div>
+            <div class="t-total"><span>Total</span><span id="tTotal">—</span></div>
+            <div class="codigo"></div>
+            <a class="ticket-btn desactivado" id="tEnviar">Reservar hora →</a>
+            <p class="ticket-aviso" id="tAviso">Completa los 4 pasos para enviar.</p>
+            <button class="ticket-otra" id="tOtra">Empezar de nuevo</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== ACADEMIA ==================== -->
+  <section class="academia" id="academia">
+    <div class="envoltura">
+      <div class="capitulo sube"><b>05</b>Cursos</div>
+      <div class="academia-cabeza">
+        <h2 class="titulo sube">Aprende <em>el oficio</em></h2>
+        <p class="sube" style="--d:.1s">Tres niveles, desde cero hasta técnicas avanzadas. Próximos cursos: <b>{{ negocio.fecha_cursos }}</b>. Cupos limitados.</p>
+      </div>
+      <div class="pila" id="pila">
+        <!-- Los cursos se cambian en app.py (lista CURSOS) -->
+        {% for curso in cursos %}
+        <article class="curso">
+          <div><span class="curso-nivel">{{ curso.nivel }}</span><h3>{{ curso.nombre }}</h3><div class="curso-precio">{{ curso.precio }}</div><p class="curso-datos">{{ curso.datos }}</p></div>
+          <div class="curso-der">
+            <ul>{% for tema in curso.temas %}<li>{{ tema }}</li>{% endfor %}</ul>
+            <a class="boton" target="_blank" data-curso="{{ curso.nombre | lower }}">Quiero inscribirme <span>→</span></a>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+
+      <!-- Las preguntas se cambian en app.py (lista PREGUNTAS) -->
+      <div class="faq">
+        <h3 class="sube">Preguntas <em>frecuentes</em></h3>
+        {% for pregunta, respuesta in preguntas %}
+        <div class="pregunta sube"><button>{{ pregunta }}<i>+</i></button><div class="respuesta"><div><p>{{ respuesta }}</p></div></div></div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CONTACTO ==================== -->
+  <section class="contacto" id="contacto">
+    <div class="envoltura">
+      <div class="capitulo sube"><b>06</b>Contacto</div>
+      <h2 class="titulo sube">Pasa por <em>la silla</em></h2>
+      <div class="contacto-grid">
+        <div>
+          <a class="enlace-grande sube" id="linkWsp" target="_blank">WhatsApp <span>↗</span></a>
+          <a class="enlace-grande sube" href="{{ negocio.instagram }}" target="_blank">Instagram <span>↗</span></a>
+          <a class="enlace-grande sube" href="#agenda" data-nombre="Agenda">Agendar hora <span>↗</span></a>
+          <div class="info-contacto sube">
+            <div><small>Dónde</small><p>{{ negocio.direccion }}</p><a class="como-llegar" href="https://www.google.com/maps/dir/?api=1&destination={{ negocio.latitud }},{{ negocio.longitud }}" target="_blank">Cómo llegar ↗</a></div>
+            <div><small>Horario</small><ul class="horario" id="listaHorario"></ul></div>
+          </div>
+        </div>
+        <div class="mapa-caja sube"><iframe loading="lazy" src="https://www.google.com/maps?q={{ negocio.latitud }},{{ negocio.longitud }}&z=18&output=embed" title="Mapa"></iframe></div>
+      </div>
+    </div>
+    <div class="pie-gigante envoltura" id="pieGigante">
+      <h2 class="dividir" aria-label="Joako">JOAKO</h2>
+      <div class="pie">
+        <span>© 2026 Joako Barber · Curicó, Chile</span>
+        <a href="{{ url_for('dueno') }}">Acceso dueño</a>
+        <a href="#inicio" data-nombre="Inicio">Volver arriba ↑</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="visor" id="visor">
+    <img src="" alt="">
+    <button class="v-cerrar" aria-label="Cerrar">✕</button>
+    <button class="v-ant" aria-label="Anterior">←</button>
+    <button class="v-sig" aria-label="Siguiente">→</button>
+  </div>
+
+  <a class="whatsapp" id="wspFlotante" target="_blank" aria-label="WhatsApp">
+    <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>
+  </a>
+
+
+  <!-- Datos que vienen desde app.py (Python) -->
+  <div id="datos" data-config='{{ config_js | tojson }}' hidden></div>
+
+  <!-- Scroll suave (Lenis) -->
+  <script src="https://unpkg.com/lenis@1.1.13/dist/lenis.min.js"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/idiomas.js') }}"></script>
+</body>
+</html>

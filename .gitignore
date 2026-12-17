@@ -1,0 +1,13 @@
+# Entorno virtual y archivos de Python
+venv/
+__pycache__/
+
+# Base de datos: tiene nombres y teléfonos de clientes
+barberia.db
+
+# Contraseñas
+secretos.py
+
+# Otros
+*.zip
+.vscode/

@@ -1,0 +1,1090 @@
+"""
+Página web de Joako Barber hecha con Flask.
+
+Para ejecutarla:
+    1. pip install -r requirements.txt
+    2. python app.py
+    3. Abrir http://127.0.0.1:5000 en el navegador
+       Panel del dueño: http://127.0.0.1:5000/dueno
+
+Todos los datos de la barbería se cambian AQUÍ, en este archivo.
+Las reservas, la caja y los bloqueados se guardan solos en el archivo barberia.db
+"""
+
+import hmac
+import os
+import re
+import secrets
+import sqlite3
+import time
+from datetime import date, datetime, timedelta
+from functools import wraps
+from urllib.parse import quote
+
+from flask import (Flask, flash, g, jsonify, redirect, render_template,
+                   request, session, url_for)
+
+app = Flask(__name__)
+
+
+# =====================================================================
+# DATOS DE LA BARBERÍA  (CAMBIA aquí lo que necesites)
+# =====================================================================
+
+NEGOCIO = {
+    "nombre": "Joako Barber",
+    # Número de WhatsApp de Joaquín: 56 + 9 + número, sin espacios ni +
+    "whatsapp": "56978013023",
+    "instagram": "https://www.instagram.com/joakobarber._00/",
+    "direccion": "Colbún 1379, Curicó",
+    # Coordenadas exactas de la barbería (las usa el mapa y "Cómo llegar")
+    "latitud": -34.98449,
+    "longitud": -71.25472,
+    "fecha_cursos": "diciembre 2026",
+}
+
+# Usuario del PANEL DEL DUEÑO
+DUENO_USUARIO = "joakobarber"
+
+# La contraseña y la frase secreta NO van aquí: están en el archivo secretos.py,
+# que no se sube a GitHub (está en .gitignore). Mira secretos_ejemplo.py.
+try:
+    import secretos
+except ImportError:
+    secretos = None
+DUENO_CLAVE = os.environ.get("CLAVE_DUENO") or getattr(secretos, "CLAVE_DUENO", "")
+
+# Protección contra quien intente adivinar la contraseña:
+# después de MAX_INTENTOS errores seguidos, se bloquea el ingreso por MINUTOS_BLOQUEO minutos
+MAX_INTENTOS = 5
+MINUTOS_BLOQUEO = 15
+
+# Frase secreta para las sesiones (también viene de secretos.py)
+app.secret_key = os.environ.get("SECRET_KEY") or getattr(secretos, "SECRET_KEY", "") or secrets.token_hex(32)
+app.permanent_session_lifetime = timedelta(days=7)
+
+# Horario de atención. None = cerrado ese día
+HORARIO = {
+    "lunes": ["10:00", "20:00"],
+    "martes": ["10:00", "20:00"],
+    "miercoles": ["10:00", "20:00"],
+    "jueves": ["10:00", "20:00"],
+    "viernes": ["10:00", "20:00"],
+    "sabado": ["10:00", "18:00"],
+    "domingo": None,
+}
+
+# Cada cuántos minutos hay una hora disponible y cuántos días se puede agendar
+INTERVALO_MINUTOS = 45
+DIAS_PARA_AGENDAR = 14
+
+# Máximo de horas futuras que puede tener reservadas un mismo teléfono
+MAX_RESERVAS_POR_PERSONA = 2
+
+# Días que Joaquín NO va a atender (año-mes-día). Ej: ["2026-12-25", "2027-01-01"]
+DIAS_BLOQUEADOS = []
+
+# Servicios y precios con los que PARTE la página (salen en "La carta" y en la agenda).
+# Después se cambian desde el panel del dueño, en "Servicios y precios".
+# "foto" es la imagen de static/img que aparece al pasar el mouse.
+SERVICIOS_INICIALES = [
+    {"categoria": "Barbería", "nombre": "Corte de pelo", "detalle": "Incluye cejas gratis", "precio": "$8.000", "foto": "corte3.jpg"},
+    {"categoria": "Barbería", "nombre": "Barba", "detalle": "Perfilado, rebaja o quitar totalmente", "precio": "$2.000", "foto": "corte4.jpg"},
+    {"categoria": "Barbería", "nombre": "Diseño", "detalle": "Líneas y diseños a navaja", "precio": "Consultar", "foto": "diseno2.jpg"},
+    {"categoria": "Color", "nombre": "Visos", "detalle": "Independiente de la cantidad que quieras", "precio": "$40.000", "foto": "corte1.jpg"},
+    {"categoria": "Color", "nombre": "Global", "detalle": "Color en todo el pelo: platinado, rubio y más", "precio": "$60.000", "foto": "corte5.jpg"},
+    {"categoria": "Color", "nombre": "Personalizado", "detalle": "Bloque de color, mitad de global, etc.", "precio": "$35.000 – $55.000", "foto": "corte6.jpg"},
+]
+
+# Cursos de barbería
+CURSOS = [
+    {
+        "nivel": "Nivel 01", "nombre": "Básico", "precio": "$80.000", "datos": "4 clases · 3 horas cada una",
+        "temas": ["Para principiantes, sin experiencia", "Uso y cuidado de máquinas y tijeras",
+                  "Cortes clásicos básicos", "Higiene y atención al cliente", "Práctica con modelos"],
+    },
+    {
+        "nivel": "Nivel 02", "nombre": "Intermedio", "precio": "$120.000", "datos": "6 clases · 3 horas cada una",
+        "temas": ["Requiere curso básico o experiencia", "Degradados: low, mid y high fade",
+                  "Arreglo de barba", "Perfilado y terminaciones", "Práctica con modelos"],
+    },
+    {
+        "nivel": "Nivel 03", "nombre": "Avanzado", "precio": "$150.000", "datos": "6 clases · 4 horas cada una",
+        "temas": ["Para barberos con experiencia", "Diseños y cortes de tendencia",
+                  "Técnicas de tijera avanzadas", "Cómo cobrar y conseguir clientes", "Certificado de aprobación"],
+    },
+]
+
+# Preguntas frecuentes de los cursos: (pregunta, respuesta)
+PREGUNTAS = [
+    ("¿Necesito experiencia para entrar?",
+     "Para el nivel básico no. Para intermedio y avanzado necesitas haber hecho el nivel anterior o demostrar experiencia."),
+    ("¿Cómo reservo mi cupo?",
+     "Escríbeme por WhatsApp. El cupo queda reservado al pagar un abono del 50% por transferencia, y el resto se paga el primer día de clases."),
+    ("¿Tengo que llevar mis herramientas?",
+     "Para el nivel básico te presto las herramientas. Para intermedio y avanzado se recomienda traer tu propio kit."),
+    ("¿Entregan certificado?",
+     "Sí, al terminar cada nivel recibes un certificado de participación."),
+    ("¿Qué pasa si falto a una clase?",
+     "Avísame con anticipación y vemos cómo recuperarla en otro horario."),
+]
+
+MENSAJE_BLOQUEADO = "No es posible agendar online con este número. Escríbele directamente a Joaquín."
+
+# ---------------------------------------------------------------------
+# RECORDATORIOS POR WHATSAPP
+# ---------------------------------------------------------------------
+# Dirección de la página. Se usa para el link "confirmar o cancelar" que va en el WhatsApp.
+# Mientras pruebas en tu computador el link no se manda (el cliente no podría abrirlo).
+# Cuando la publiques, pon aquí la dirección real. Ej: "https://joakobarber.cl"
+URL_PAGINA = os.environ.get("URL_PAGINA", "http://127.0.0.1:5000")
+
+
+# =====================================================================
+# BASE DE DATOS (SQLite: se crea sola en el archivo barberia.db)
+# =====================================================================
+
+RUTA_BD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "barberia.db")
+
+
+def crear_tablas():
+    con = sqlite3.connect(RUTA_BD)
+    con.executescript("""
+        CREATE TABLE IF NOT EXISTS reservas (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            servicio  TEXT NOT NULL,
+            precio    TEXT NOT NULL,
+            fecha     TEXT NOT NULL,              -- año-mes-día
+            hora      TEXT NOT NULL,              -- 10:00
+            nombre    TEXT NOT NULL,
+            telefono  TEXT NOT NULL,              -- solo números, ej: 912345678
+            nota      TEXT NOT NULL DEFAULT '',
+            estado    TEXT NOT NULL DEFAULT 'activa',   -- activa / cancelada
+            creada    TEXT NOT NULL
+        );
+        -- Una misma hora no se puede reservar dos veces
+        CREATE UNIQUE INDEX IF NOT EXISTS una_reserva_por_hora
+            ON reservas (fecha, hora) WHERE estado = 'activa';
+
+        CREATE TABLE IF NOT EXISTS bloqueados (
+            telefono  TEXT PRIMARY KEY,
+            nombre    TEXT NOT NULL DEFAULT '',
+            motivo    TEXT NOT NULL DEFAULT '',
+            fecha     TEXT NOT NULL
+        );
+
+        -- Intentos fallidos de entrar al panel (por dirección IP)
+        CREATE TABLE IF NOT EXISTS intentos_login (
+            ip        TEXT PRIMARY KEY,
+            fallidos  INTEGER NOT NULL,
+            ultimo    REAL NOT NULL
+        );
+
+        -- Días que el dueño cierra desde el panel (no se atiende)
+        CREATE TABLE IF NOT EXISTS dias_cerrados (
+            fecha     TEXT PRIMARY KEY,
+            motivo    TEXT NOT NULL DEFAULT ''
+        );
+
+        -- Horas que el dueño cierra en un día (ej: de 10:00 a 13:00)
+        CREATE TABLE IF NOT EXISTS horas_cerradas (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            fecha     TEXT NOT NULL,
+            desde     TEXT NOT NULL,
+            hasta     TEXT NOT NULL,
+            motivo    TEXT NOT NULL DEFAULT ''
+        );
+
+        -- Cortes que el dueño registra (lo que cobró). Sirve para la caja y la demanda.
+        CREATE TABLE IF NOT EXISTS cortes (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            fecha      TEXT NOT NULL,
+            hora       TEXT NOT NULL,
+            servicio   TEXT NOT NULL,
+            monto      INTEGER NOT NULL,
+            cliente    TEXT NOT NULL DEFAULT '',
+            reserva_id INTEGER                     -- si viene de una reserva de la página
+        );
+
+        -- Servicios y precios (el dueño los edita desde el panel)
+        CREATE TABLE IF NOT EXISTS servicios (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            categoria  TEXT NOT NULL,
+            nombre     TEXT NOT NULL,
+            detalle    TEXT NOT NULL DEFAULT '',
+            precio     TEXT NOT NULL,
+            foto       TEXT NOT NULL
+        );
+    """)
+    # La primera vez se llenan con los servicios de SERVICIOS_INICIALES
+    if not con.execute("SELECT 1 FROM servicios").fetchone():
+        con.executemany(
+            "INSERT INTO servicios (categoria, nombre, detalle, precio, foto) VALUES (?, ?, ?, ?, ?)",
+            [(x["categoria"], x["nombre"], x["detalle"], x["precio"], x["foto"]) for x in SERVICIOS_INICIALES],
+        )
+    con.commit()
+    con.close()
+
+
+def bd():
+    """Conexión a la base de datos (una por cada visita)."""
+    if "bd" not in g:
+        g.bd = sqlite3.connect(RUTA_BD)
+        g.bd.row_factory = sqlite3.Row
+    return g.bd
+
+
+@app.teardown_appcontext
+def cerrar_bd(error=None):
+    con = g.pop("bd", None)
+    if con is not None:
+        con.close()
+
+
+crear_tablas()
+
+
+def agregar_columnas_nuevas():
+    """Agrega a la tabla reservas las columnas de los recordatorios, si todavía no las tiene."""
+    con = sqlite3.connect(RUTA_BD)
+    existentes = {fila[1] for fila in con.execute("PRAGMA table_info(reservas)")}
+    nuevas = {
+        "correo": "TEXT NOT NULL DEFAULT ''",
+        "token": "TEXT NOT NULL DEFAULT ''",              # código secreto para el link de confirmar/cancelar
+        "recordatorio": "INTEGER NOT NULL DEFAULT 0",     # 1 = ya se le mandó el recordatorio por WhatsApp
+        "confirmacion": "TEXT NOT NULL DEFAULT ''",       # '', 'confirmada' o 'cancelo'
+    }
+    for nombre, tipo in nuevas.items():
+        if nombre not in existentes:
+            con.execute(f"ALTER TABLE reservas ADD COLUMN {nombre} {tipo}")
+    con.commit()
+    con.close()
+
+
+agregar_columnas_nuevas()
+
+
+# =====================================================================
+# FUNCIONES DE AYUDA
+# =====================================================================
+
+DIAS_SEMANA = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
+DIAS_BONITOS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+         "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+try:
+    from zoneinfo import ZoneInfo
+    ZONA = ZoneInfo("America/Santiago")
+except Exception:          # si falta el paquete tzdata, usa la hora del computador
+    ZONA = None
+
+
+def ahora():
+    return datetime.now(ZONA) if ZONA else datetime.now()
+
+
+def a_minutos(hora):
+    h, m = hora.split(":")
+    return int(h) * 60 + int(m)
+
+
+def dias_cerrados():
+    """Días sin atención: los de DIAS_BLOQUEADOS + los que el dueño cierra en el panel."""
+    filas = bd().execute("SELECT fecha FROM dias_cerrados").fetchall()
+    return set(DIAS_BLOQUEADOS) | {f["fecha"] for f in filas}
+
+
+def horas_cerradas_de():
+    """Horas cerradas desde hoy en adelante: { "2026-11-02": [["10:00", "13:00"], ...] }"""
+    filas = bd().execute(
+        "SELECT fecha, desde, hasta FROM horas_cerradas WHERE fecha >= ? ORDER BY fecha, desde",
+        (ahora().date().isoformat(),),
+    ).fetchall()
+    resultado = {}
+    for f in filas:
+        resultado.setdefault(f["fecha"], []).append([f["desde"], f["hasta"]])
+    return resultado
+
+
+def horas_del_dia(dia):
+    """Todas las horas de atención de un día (sin importar si están reservadas)."""
+    horario = HORARIO[DIAS_SEMANA[dia.weekday()]]
+    if not horario or dia.isoformat() in dias_cerrados():
+        return []
+    rangos = [(a_minutos(a), a_minutos(b)) for a, b in horas_cerradas_de().get(dia.isoformat(), [])]
+    momento = ahora()
+    minimo = momento.hour * 60 + momento.minute + 30 if dia == momento.date() else -1
+    horas, m = [], a_minutos(horario[0])
+    while m + INTERVALO_MINUTOS <= a_minutos(horario[1]):
+        # se salta la hora si choca con un rango cerrado por el dueño
+        choca = any(m < hasta and m + INTERVALO_MINUTOS > desde for desde, hasta in rangos)
+        if m >= minimo and not choca:
+            horas.append(f"{m // 60:02d}:{m % 60:02d}")
+        m += INTERVALO_MINUTOS
+    return horas
+
+
+def lista_servicios():
+    """Los servicios guardados, agrupados por categoría (en el orden en que se crearon)."""
+    filas = bd().execute(
+        "SELECT * FROM servicios ORDER BY "
+        "(SELECT MIN(id) FROM servicios AS s2 WHERE s2.categoria = servicios.categoria), id"
+    ).fetchall()
+    return [dict(f) for f in filas]
+
+
+def limpiar_telefono(texto):
+    """Deja solo los últimos 9 números: '+56 9 1234 5678' -> '912345678'."""
+    return re.sub(r"\D", "", texto or "")[-9:]
+
+
+@app.template_filter("telefono")
+def telefono_bonito(t):
+    return f"+56 {t[0]} {t[1:5]} {t[5:]}" if len(t) == 9 else t
+
+
+def fecha_bonita(texto, hoy):
+    dia = date.fromisoformat(texto)
+    nombre = f"{DIAS_BONITOS[dia.weekday()]} {dia.day} de {MESES[dia.month - 1]}"
+    if dia == hoy:
+        return "Hoy · " + nombre
+    if dia == hoy + timedelta(days=1):
+        return "Mañana · " + nombre
+    return nombre
+
+
+app.jinja_env.filters["fecha_corta"] = lambda t: f"{date.fromisoformat(t).day}/{date.fromisoformat(t).month}"
+
+
+# --- Seguridad de los formularios del panel ---
+def token_csrf():
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_hex(16)
+    return session["csrf"]
+
+
+app.jinja_env.globals["csrf"] = token_csrf
+
+
+def csrf_valido():
+    enviado = request.form.get("csrf", "").encode()
+    guardado = session.get("csrf", "").encode()
+    return bool(guardado) and hmac.compare_digest(enviado, guardado)
+
+
+def solo_dueno(funcion):
+    """Las rutas con esto solo funcionan si el dueño inició sesión."""
+    @wraps(funcion)
+    def revisar(*args, **kwargs):
+        if not session.get("dueno"):
+            return redirect(url_for("dueno"))
+        if not csrf_valido():
+            flash("La página estaba desactualizada. Intenta de nuevo.", "error")
+            return redirect(url_for("dueno"))
+        return funcion(*args, **kwargs)
+    return revisar
+
+
+# =====================================================================
+# PÁGINA PRINCIPAL
+# =====================================================================
+
+@app.route("/")
+def inicio():
+    # Datos que usa el JavaScript de la página (agenda, carta de precios, WhatsApp)
+    servicios = [
+        {**s, "foto": url_for("static", filename="img/" + s["foto"])} for s in lista_servicios()
+    ]
+    config_js = {
+        "whatsapp": NEGOCIO["whatsapp"],
+        "intervaloMinutos": INTERVALO_MINUTOS,
+        "diasParaAgendar": DIAS_PARA_AGENDAR,
+        "horario": HORARIO,
+        "diasBloqueados": sorted(dias_cerrados()),
+        "horasCerradas": horas_cerradas_de(),
+        "servicios": servicios,
+        "api": {"ocupadas": url_for("api_ocupadas"), "reservar": url_for("api_reservar")},
+    }
+    return render_template(
+        "index.html",
+        negocio=NEGOCIO,
+        cursos=CURSOS,
+        preguntas=PREGUNTAS,
+        config_js=config_js,
+    )
+
+
+# =====================================================================
+# API DE RESERVAS (la usa la agenda de la página)
+# =====================================================================
+
+def peso(n):
+    """12000 -> '$12.000'"""
+    return "$" + f"{n:,}".replace(",", ".")
+
+
+def total_precios(precios):
+    """Suma precios como '$8.000', '$35.000 – $55.000' o 'Consultar'."""
+    minimo = maximo = 0
+    consultar = False
+    for p in precios:
+        numeros = [int(re.sub(r"\D", "", x)) for x in re.findall(r"\$[\d.]+", p)]
+        if not numeros:
+            consultar = True
+            continue
+        minimo += min(numeros)
+        maximo += max(numeros)
+    if not maximo:
+        return "Consultar"
+    total = peso(minimo) if minimo == maximo else f"{peso(minimo)} – {peso(maximo)}"
+    return total + (" + consultar" if consultar else "")
+
+
+def precio_minimo(texto):
+    """'$8.000' -> 8000 · '$35.000 – $55.000' -> 35000 · 'Consultar' -> 0"""
+    numeros = re.findall(r"\$([\d.]+)", texto or "")
+    return int(numeros[0].replace(".", "")) if numeros else 0
+
+
+def monto_escrito(texto):
+    """Lo que escribe el dueño: '10.000', '$10000' o '10000' -> 10000"""
+    numeros = re.sub(r"\D", "", texto or "")
+    return int(numeros) if numeros else 0
+
+
+app.jinja_env.globals["precio_minimo"] = precio_minimo
+app.jinja_env.filters["peso"] = peso
+
+
+def error(mensaje, codigo=400):
+    return jsonify(ok=False, mensaje=mensaje), codigo
+
+
+@app.get("/api/ocupadas")
+def api_ocupadas():
+    """Horas ya reservadas. Solo fecha y hora: nunca nombres ni teléfonos."""
+    hoy = ahora().date().isoformat()
+    filas = bd().execute(
+        "SELECT fecha, hora FROM reservas WHERE estado = 'activa' AND fecha >= ?", (hoy,)
+    ).fetchall()
+    ocupadas = {}
+    for fila in filas:
+        ocupadas.setdefault(fila["fecha"], []).append(fila["hora"])
+    return jsonify(ocupadas)
+
+
+@app.post("/api/reservar")
+def api_reservar():
+    datos = request.get_json(silent=True) or {}
+
+    # Servicios elegidos (pueden ser varios, ej: corte + barba). Llegan como números de id.
+    try:
+        ids = {int(i) for i in datos.get("servicios") or []}
+    except (TypeError, ValueError):
+        ids = set()
+    elegidos = [s for s in lista_servicios() if s["id"] in ids]
+    if not ids or len(elegidos) != len(ids):
+        return error("Ese servicio cambió. Recarga la página y elige de nuevo.")
+    servicio_txt = " + ".join(s["nombre"] for s in elegidos)
+    precio_txt = total_precios([s["precio"] for s in elegidos])
+    nombre = str(datos.get("nombre", "")).strip()[:60]
+    telefono = limpiar_telefono(str(datos.get("telefono", "")))
+    nota = str(datos.get("nota", "")).strip()[:200]
+    hora = str(datos.get("hora", ""))
+    if len(nombre) < 2:
+        return error("Escribe tu nombre.")
+    if len(telefono) < 8:
+        return error("Escribe un teléfono válido.")
+    try:
+        dia = date.fromisoformat(str(datos.get("fecha", "")))
+    except ValueError:
+        return error("Elige un día y una hora.")
+
+    # ¿La hora existe en el horario y está dentro de los días permitidos?
+    hoy = ahora().date()
+    if not (hoy <= dia < hoy + timedelta(days=DIAS_PARA_AGENDAR)) or hora not in horas_del_dia(dia):
+        return error("Esa hora ya no está disponible. Elige otra.", 409)
+
+    con = bd()
+    # ¿El número está bloqueado?
+    if con.execute("SELECT 1 FROM bloqueados WHERE telefono = ?", (telefono,)).fetchone():
+        return error(MENSAJE_BLOQUEADO, 403)
+    # ¿Ya tiene demasiadas horas reservadas?
+    activas = con.execute(
+        "SELECT COUNT(*) FROM reservas WHERE telefono = ? AND estado = 'activa' AND fecha >= ?",
+        (telefono, hoy.isoformat()),
+    ).fetchone()[0]
+    if activas >= MAX_RESERVAS_POR_PERSONA:
+        return error("Ya tienes el máximo de horas reservadas. Si necesitas otra, escríbele a Joaquín.", 429)
+
+    try:
+        con.execute(
+            "INSERT INTO reservas (servicio, precio, fecha, hora, nombre, telefono, nota, creada, correo, token) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (servicio_txt, precio_txt, dia.isoformat(), hora, nombre, telefono, nota,
+             ahora().strftime("%Y-%m-%d %H:%M"), "", secrets.token_urlsafe(16)),
+        )
+        con.commit()
+    except sqlite3.IntegrityError:   # alguien la reservó justo antes
+        return error("Esa hora la acaban de reservar. Elige otra.", 409)
+    return jsonify(ok=True)
+
+
+# =====================================================================
+# PANEL DEL DUEÑO  (/dueno)
+# =====================================================================
+
+@app.get("/dueno")
+def dueno():
+    if not session.get("dueno"):
+        return render_template("dueno.html", entrado=False, negocio=NEGOCIO)
+
+    con = bd()
+    hoy = ahora().date()
+    proximas = con.execute(
+        "SELECT * FROM reservas WHERE estado = 'activa' AND fecha >= ? ORDER BY fecha, hora",
+        (hoy.isoformat(),),
+    ).fetchall()
+    # Agrupar las reservas por día
+    dias = []
+    for r in proximas:
+        if not dias or dias[-1]["fecha"] != r["fecha"]:
+            dias.append({"fecha": r["fecha"], "titulo": fecha_bonita(r["fecha"], hoy), "reservas": []})
+        dias[-1]["reservas"].append(r)
+
+    historial = con.execute(
+        "SELECT * FROM reservas WHERE fecha < ? OR estado != 'activa' "
+        "ORDER BY fecha DESC, hora DESC LIMIT 30",
+        (hoy.isoformat(),),
+    ).fetchall()
+    bloqueados = con.execute("SELECT * FROM bloqueados ORDER BY fecha DESC").fetchall()
+    # Días completos y horas cerradas por el dueño (de hoy en adelante)
+    cerrados = [
+        {"tipo": "dia", "id": f["fecha"], "fecha": f["fecha"], "titulo": fecha_bonita(f["fecha"], hoy),
+         "horas": "Todo el día", "motivo": f["motivo"]}
+        for f in con.execute("SELECT * FROM dias_cerrados WHERE fecha >= ?", (hoy.isoformat(),))
+    ] + [
+        {"tipo": "horas", "id": f["id"], "fecha": f["fecha"] + f["desde"], "titulo": fecha_bonita(f["fecha"], hoy),
+         "horas": f"De {f['desde']} a {f['hasta']}", "motivo": f["motivo"]}
+        for f in con.execute("SELECT * FROM horas_cerradas WHERE fecha >= ?", (hoy.isoformat(),))
+    ]
+    cerrados.sort(key=lambda c: c["fecha"])
+
+    # ----- Caja: cuánto lleva ganado hoy, esta semana y este mes -----
+    def resumen(desde):
+        fila = con.execute(
+            "SELECT COUNT(*), COALESCE(SUM(monto), 0) FROM cortes WHERE fecha >= ? AND fecha <= ?",
+            (desde.isoformat(), hoy.isoformat()),
+        ).fetchone()
+        return {"cortes": fila[0], "total": peso(fila[1])}
+    caja = {
+        "hoy": resumen(hoy),
+        "semana": resumen(hoy - timedelta(days=hoy.weekday())),   # desde el lunes
+        "mes": resumen(hoy.replace(day=1)),                       # desde el día 1
+    }
+    cortes_hoy = con.execute(
+        "SELECT * FROM cortes WHERE fecha = ? ORDER BY hora DESC, id DESC", (hoy.isoformat(),)
+    ).fetchall()
+    atendidas = {f["reserva_id"]: peso(f["monto"])
+                 for f in con.execute("SELECT reserva_id, monto FROM cortes WHERE reserva_id IS NOT NULL")}
+
+    # ----- Demanda: qué tan llenos están los próximos días -----
+    reservas_por_dia = {f["fecha"]: f["n"] for f in con.execute(
+        "SELECT fecha, COUNT(*) AS n FROM reservas WHERE estado = 'activa' AND fecha >= ? GROUP BY fecha",
+        (hoy.isoformat(),))}
+    cerrados_set = dias_cerrados()
+    demanda = [{"vacio": True}] * hoy.weekday()     # para que el calendario empiece en lunes
+    for i in range(DIAS_PARA_AGENDAR):
+        d = hoy + timedelta(days=i)
+        horario = HORARIO[DIAS_SEMANA[d.weekday()]]
+        n = reservas_por_dia.get(d.isoformat(), 0)
+        if not horario or d.isoformat() in cerrados_set:
+            nivel, capacidad = "cerrado", 0
+        else:
+            capacidad = (a_minutos(horario[1]) - a_minutos(horario[0])) // INTERVALO_MINUTOS
+            ocupado = n / capacidad if capacidad else 0
+            nivel = "alta" if ocupado >= 0.6 else "media" if ocupado >= 0.3 else "baja"
+        demanda.append({"vacio": False, "numero": d.day, "nivel": nivel, "reservas": n,
+                        "hoy": i == 0, "titulo": f"{fecha_bonita(d.isoformat(), hoy)}: {n} de {capacidad} horas"})
+
+    # ----- Promedio de cortes por día de la semana (últimas 8 semanas) -----
+    conteo = [0] * 7
+    for f in con.execute("SELECT fecha FROM cortes WHERE fecha >= ? AND fecha < ?",
+                         ((hoy - timedelta(days=56)).isoformat(), hoy.isoformat())):
+        conteo[date.fromisoformat(f["fecha"]).weekday()] += 1
+    mayor = max(conteo) or 1
+    por_dia = [{"dia": DIAS_BONITOS[i][:3], "promedio": round(conteo[i] / 8, 1),
+                "alto": round(conteo[i] / mayor * 100)} for i in range(7)]
+
+    # Días y horas libres (para "Agregar reserva" del panel)
+    ocupadas = {}
+    for f in con.execute("SELECT fecha, hora FROM reservas WHERE estado = 'activa' AND fecha >= ?", (hoy.isoformat(),)):
+        ocupadas.setdefault(f["fecha"], set()).add(f["hora"])
+    dias_libres = []
+    for i in range(DIAS_PARA_AGENDAR):
+        d = hoy + timedelta(days=i)
+        libres = [h for h in horas_del_dia(d) if h not in ocupadas.get(d.isoformat(), set())]
+        if libres:
+            dias_libres.append({"fecha": d.isoformat(), "titulo": fecha_bonita(d.isoformat(), hoy), "horas": libres})
+
+    servicios = lista_servicios()
+    servicios_caja = [{"id": s["id"], "nombre": s["nombre"], "minimo": precio_minimo(s["precio"])} for s in servicios]
+
+    return render_template(
+        "dueno.html",
+        entrado=True,
+        negocio=NEGOCIO,
+        dias=dias,
+        historial=historial,
+        bloqueados=bloqueados,
+        cerrados=cerrados,
+        caja=caja,
+        cortes_hoy=cortes_hoy,
+        atendidas=atendidas,
+        demanda=demanda,
+        por_dia=por_dia,
+        hay_historial_cortes=sum(conteo) > 0,
+        servicios_caja=servicios_caja,
+        servicios=servicios,
+        dias_libres=dias_libres,
+        total_hoy=sum(1 for r in proximas if r["fecha"] == hoy.isoformat()),
+        total_proximas=len(proximas),
+        hoy=hoy.isoformat(),
+    )
+
+
+@app.post("/dueno/entrar")
+def dueno_entrar():
+    if not csrf_valido():
+        flash("La página estaba desactualizada. Intenta de nuevo.")
+        return redirect(url_for("dueno"))
+
+    con = bd()
+    ip = request.remote_addr or "desconocida"
+    ahora_seg = time.time()
+    fila = con.execute("SELECT fallidos, ultimo FROM intentos_login WHERE ip = ?", (ip,)).fetchone()
+    fallidos = 0
+    if fila and ahora_seg - fila["ultimo"] < MINUTOS_BLOQUEO * 60:
+        fallidos = fila["fallidos"]
+
+    # ¿Esta IP ya se equivocó demasiadas veces?
+    if fallidos >= MAX_INTENTOS:
+        minutos = int((fila["ultimo"] + MINUTOS_BLOQUEO * 60 - ahora_seg) // 60) + 1
+        flash(f"Demasiados intentos fallidos. Espera {minutos} minuto(s) e intenta de nuevo.")
+        return redirect(url_for("dueno"))
+
+    if not DUENO_CLAVE:
+        flash("Falta la contraseña del panel: crea el archivo secretos.py (copia secretos_ejemplo.py).")
+        return redirect(url_for("dueno"))
+
+    usuario_ok = hmac.compare_digest(request.form.get("usuario", "").strip().lower().encode(),
+                                     DUENO_USUARIO.lower().encode())
+    clave_ok = hmac.compare_digest(request.form.get("clave", "").encode(), DUENO_CLAVE.encode())
+    if usuario_ok and clave_ok:
+        con.execute("DELETE FROM intentos_login WHERE ip = ?", (ip,))
+        con.commit()
+        session.clear()
+        session["dueno"] = True
+        session.permanent = True
+        return redirect(url_for("dueno"))
+
+    # Contraseña incorrecta: se anota el intento
+    fallidos += 1
+    con.execute("INSERT OR REPLACE INTO intentos_login (ip, fallidos, ultimo) VALUES (?, ?, ?)",
+                (ip, fallidos, ahora_seg))
+    con.commit()
+    time.sleep(1)   # frena a quien intente adivinar la contraseña
+    quedan = MAX_INTENTOS - fallidos
+    if quedan > 0:
+        flash(f"Usuario o contraseña incorrectos. Te quedan {quedan} intento(s).")
+    else:
+        flash(f"Usuario o contraseña incorrectos. Ingreso bloqueado por {MINUTOS_BLOQUEO} minutos.")
+    return redirect(url_for("dueno"))
+
+
+@app.post("/dueno/salir")
+@solo_dueno
+def dueno_salir():
+    session.clear()
+    return redirect(url_for("dueno"))
+
+
+@app.post("/dueno/reservar")
+@solo_dueno
+def dueno_reservar():
+    """El dueño agrega una reserva a mano (ej. alguien que le escribió por Instagram)."""
+    nombre = request.form.get("nombre", "").strip()[:60]
+    telefono = limpiar_telefono(request.form.get("telefono"))
+    nota = request.form.get("nota", "").strip()[:200]
+    hora = request.form.get("hora", "")
+    marcados = {int(i) for i in request.form.getlist("servicio") if i.isdigit()}
+    elegidos = [s for s in lista_servicios() if s["id"] in marcados]
+    volver = redirect(url_for("dueno") + "#reservas")
+    if len(nombre) < 2:
+        flash("Escribe el nombre del cliente.", "error")
+        return volver
+    if telefono and len(telefono) < 8:
+        flash("El teléfono no es válido (o déjalo vacío).", "error")
+        return volver
+    if not elegidos:
+        flash("Marca al menos un servicio.", "error")
+        return volver
+    try:
+        dia = date.fromisoformat(request.form.get("fecha", ""))
+    except ValueError:
+        flash("Elige el día.", "error")
+        return volver
+    if hora not in horas_del_dia(dia):
+        flash("Esa hora no está disponible. Elige otra.", "error")
+        return volver
+    con = bd()
+    try:
+        con.execute(
+            "INSERT INTO reservas (servicio, precio, fecha, hora, nombre, telefono, nota, creada, correo, token) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (" + ".join(s["nombre"] for s in elegidos), total_precios([s["precio"] for s in elegidos]),
+             dia.isoformat(), hora, nombre, telefono, nota,
+             ahora().strftime("%Y-%m-%d %H:%M"), "", secrets.token_urlsafe(16)),
+        )
+        con.commit()
+    except sqlite3.IntegrityError:
+        flash("Esa hora ya está reservada. Elige otra.", "error")
+        return volver
+    flash(f"Reserva agregada: {nombre} · {fecha_bonita(dia.isoformat(), ahora().date())} a las {hora}.", "ok")
+    return volver
+
+
+@app.post("/dueno/cancelar/<int:id_reserva>")
+@solo_dueno
+def dueno_cancelar(id_reserva):
+    con = bd()
+    con.execute("UPDATE reservas SET estado = 'cancelada' WHERE id = ? AND estado = 'activa'", (id_reserva,))
+    con.commit()
+    flash("Reserva cancelada. Esa hora quedó libre para otra persona.", "ok")
+    return redirect(url_for("dueno"))
+
+
+@app.post("/dueno/bloquear")
+@solo_dueno
+def dueno_bloquear():
+    telefono = limpiar_telefono(request.form.get("telefono"))
+    if len(telefono) < 8:
+        flash("Escribe un teléfono válido.", "error")
+        return redirect(url_for("dueno"))
+    nombre = request.form.get("nombre", "").strip()[:60]
+    motivo = request.form.get("motivo", "").strip()[:120]
+    con = bd()
+    con.execute(
+        "INSERT OR REPLACE INTO bloqueados (telefono, nombre, motivo, fecha) VALUES (?, ?, ?, ?)",
+        (telefono, nombre, motivo, ahora().strftime("%Y-%m-%d")),
+    )
+    # Sus próximas horas se cancelan para que otros puedan tomarlas
+    canceladas = con.execute(
+        "UPDATE reservas SET estado = 'cancelada' WHERE telefono = ? AND estado = 'activa' AND fecha >= ?",
+        (telefono, ahora().date().isoformat()),
+    ).rowcount
+    con.commit()
+    mensaje = f"{telefono_bonito(telefono)} quedó bloqueado"
+    mensaje += f" y se cancelaron sus {canceladas} hora(s) reservadas." if canceladas else "."
+    flash(mensaje, "ok")
+    return redirect(url_for("dueno"))
+
+
+@app.post("/dueno/desbloquear")
+@solo_dueno
+def dueno_desbloquear():
+    telefono = limpiar_telefono(request.form.get("telefono"))
+    con = bd()
+    con.execute("DELETE FROM bloqueados WHERE telefono = ?", (telefono,))
+    con.commit()
+    flash(f"{telefono_bonito(telefono)} quedó desbloqueado.", "ok")
+    return redirect(url_for("dueno"))
+
+
+@app.post("/dueno/borrar-historial")
+@solo_dueno
+def dueno_borrar_historial():
+    # Borra las reservas pasadas y las canceladas. Las próximas NO se tocan.
+    con = bd()
+    borradas = con.execute(
+        "DELETE FROM reservas WHERE fecha < ? OR estado != 'activa'",
+        (ahora().date().isoformat(),),
+    ).rowcount
+    con.commit()
+    flash(f"Historial borrado ({borradas} reservas).", "ok")
+    return redirect(url_for("dueno"))
+
+
+@app.post("/dueno/cerrar-dia")
+@solo_dueno
+def dueno_cerrar_dia():
+    try:
+        dia = date.fromisoformat(request.form.get("fecha", ""))
+    except ValueError:
+        flash("Elige un día.", "error")
+        return redirect(url_for("dueno"))
+    hoy = ahora().date()
+    if dia < hoy:
+        flash("No puedes cerrar un día que ya pasó.", "error")
+        return redirect(url_for("dueno"))
+    desde = request.form.get("desde", "").strip()
+    hasta = request.form.get("hasta", "").strip()
+    motivo = request.form.get("motivo", "").strip()[:120]
+    hora_ok = lambda h: re.fullmatch(r"\d{2}:\d{2}", h) is not None
+    con = bd()
+
+    if desde or hasta:
+        # Solo algunas horas del día
+        if not (hora_ok(desde) and hora_ok(hasta)) or desde >= hasta:
+            flash("Revisa las horas: la hora 'desde' tiene que ser antes que la hora 'hasta'.", "error")
+            return redirect(url_for("dueno"))
+        con.execute("INSERT INTO horas_cerradas (fecha, desde, hasta, motivo) VALUES (?, ?, ?, ?)",
+                    (dia.isoformat(), desde, hasta, motivo))
+        reservas = con.execute(
+            "SELECT COUNT(*) FROM reservas WHERE fecha = ? AND estado = 'activa' AND hora >= ? AND hora < ?",
+            (dia.isoformat(), desde, hasta),
+        ).fetchone()[0]
+        mensaje = f"{fecha_bonita(dia.isoformat(), hoy)}: quedó cerrado de {desde} a {hasta}."
+    else:
+        # El día completo
+        con.execute("INSERT OR REPLACE INTO dias_cerrados (fecha, motivo) VALUES (?, ?)", (dia.isoformat(), motivo))
+        reservas = con.execute(
+            "SELECT COUNT(*) FROM reservas WHERE fecha = ? AND estado = 'activa'", (dia.isoformat(),)
+        ).fetchone()[0]
+        mensaje = f"{fecha_bonita(dia.isoformat(), hoy)} quedó cerrado. Nadie puede reservar ese día."
+    con.commit()
+    if reservas:
+        mensaje += f" Ojo: ya había {reservas} reserva(s) en ese horario. Revísalas en Próximas reservas y avísales."
+    flash(mensaje, "ok")
+    return redirect(url_for("dueno"))
+
+
+@app.post("/dueno/abrir-horas")
+@solo_dueno
+def dueno_abrir_horas():
+    con = bd()
+    con.execute("DELETE FROM horas_cerradas WHERE id = ?", (request.form.get("id", ""),))
+    con.commit()
+    flash("Esas horas quedaron abiertas otra vez para reservas.", "ok")
+    return redirect(url_for("dueno"))
+
+
+@app.post("/dueno/abrir-dia")
+@solo_dueno
+def dueno_abrir_dia():
+    fecha = request.form.get("fecha", "")
+    con = bd()
+    con.execute("DELETE FROM dias_cerrados WHERE fecha = ?", (fecha,))
+    con.commit()
+    flash("El día quedó abierto otra vez para reservas.", "ok")
+    return redirect(url_for("dueno"))
+
+
+# =====================================================================
+# RECORDATORIOS POR WHATSAPP
+# =====================================================================
+
+def mensaje_recordatorio(r):
+    """Texto del recordatorio que Joaquín le manda al cliente por WhatsApp."""
+    d = date.fromisoformat(r["fecha"])
+    dia = f"{DIAS_BONITOS[d.weekday()].lower()} {d.day} de {MESES[d.month - 1]}"
+    if d == ahora().date() + timedelta(days=1):
+        dia = "mañana " + dia
+    elif d == ahora().date():
+        dia = "hoy " + dia
+    texto = (
+        f"Hola {r['nombre']}! 👋 Te escribo de {NEGOCIO['nombre']} para recordarte tu hora:\n\n"
+        f"✂️ {r['servicio']} ({r['precio']})\n"
+        f"📅 {dia}\n"
+        f"🕐 {r['hora']}\n"
+        f"📍 {NEGOCIO['direccion']}\n\n"
+    )
+    en_internet = not any(x in URL_PAGINA for x in ("127.0.0.1", "localhost", "192.168."))
+    if en_internet:
+        texto += f"Confirma o cancela tu hora aquí: {URL_PAGINA}/cita/{r['token']}\n\n"
+    else:
+        texto += "¿Me confirmas si vienes? Si no puedes, avísame para dejar la hora libre.\n\n"
+    return texto + "¡Te espero! 💈"
+
+
+def link_whatsapp(r):
+    """Link que abre WhatsApp con el mensaje listo para ese cliente."""
+    numero = r["telefono"]
+    numero = "569" + numero if len(numero) == 8 else "56" + numero
+    return f"https://wa.me/{numero}?text={quote(mensaje_recordatorio(r))}"
+
+
+@app.post("/dueno/whatsapp/<int:id_reserva>")
+@solo_dueno
+def dueno_whatsapp(id_reserva):
+    """Marca la reserva como 'recordatorio enviado' y abre WhatsApp con el mensaje listo."""
+    con = bd()
+    r = con.execute("SELECT * FROM reservas WHERE id = ? AND estado = 'activa'", (id_reserva,)).fetchone()
+    if not r:
+        flash("No se encontró esa reserva.", "error")
+        return redirect(url_for("dueno"))
+    if not r["token"]:
+        con.execute("UPDATE reservas SET token = ? WHERE id = ?", (secrets.token_urlsafe(16), id_reserva))
+    con.execute("UPDATE reservas SET recordatorio = 1 WHERE id = ?", (id_reserva,))
+    con.commit()
+    r = con.execute("SELECT * FROM reservas WHERE id = ?", (id_reserva,)).fetchone()
+    return redirect(link_whatsapp(r))
+
+
+# --- Página donde el cliente confirma o cancela (link del WhatsApp) ---
+@app.route("/cita/<token>", methods=["GET", "POST"])
+def cita(token):
+    con = bd()
+    r = con.execute("SELECT * FROM reservas WHERE token = ? AND token != ''", (token,)).fetchone()
+    if not r:
+        return render_template("cita.html", negocio=NEGOCIO, r=None, mensaje="Este link no es válido o ya expiró.")
+    mensaje = ""
+    pasada = r["fecha"] < ahora().date().isoformat()
+    if request.method == "POST" and r["estado"] == "activa" and not pasada:
+        if request.form.get("accion") == "confirmar":
+            con.execute("UPDATE reservas SET confirmacion = 'confirmada' WHERE id = ?", (r["id"],))
+            mensaje = "¡Gracias! Tu hora quedó confirmada. Te esperamos."
+        elif request.form.get("accion") == "cancelar":
+            con.execute("UPDATE reservas SET estado = 'cancelada', confirmacion = 'cancelo' WHERE id = ?", (r["id"],))
+            mensaje = "Tu hora fue cancelada. Gracias por avisar."
+        con.commit()
+        r = con.execute("SELECT * FROM reservas WHERE id = ?", (r["id"],)).fetchone()
+    return render_template("cita.html", negocio=NEGOCIO, r=r, mensaje=mensaje, pasada=pasada,
+                           dia=fecha_bonita(r["fecha"], ahora().date()))
+
+
+# =====================================================================
+# CAJA: REGISTRAR CORTES
+# =====================================================================
+
+@app.post("/dueno/corte")
+@solo_dueno
+def dueno_registrar_corte():
+    marcados = {int(i) for i in request.form.getlist("servicio") if i.isdigit()}
+    servicio = " + ".join(s["nombre"] for s in lista_servicios() if s["id"] in marcados)
+    monto = monto_escrito(request.form.get("monto"))
+    if not servicio:
+        flash("Marca al menos un servicio.", "error")
+        return redirect(url_for("dueno"))
+    if monto <= 0:
+        flash("Escribe cuánto cobraste.", "error")
+        return redirect(url_for("dueno"))
+    con = bd()
+    con.execute(
+        "INSERT INTO cortes (fecha, hora, servicio, monto, cliente) VALUES (?, ?, ?, ?, ?)",
+        (ahora().date().isoformat(), ahora().strftime("%H:%M"), servicio, monto,
+         request.form.get("cliente", "").strip()[:60]),
+    )
+    con.commit()
+    flash(f"Corte registrado: {servicio} · {peso(monto)}", "ok")
+    return redirect(url_for("dueno"))
+
+
+@app.post("/dueno/atendido/<int:id_reserva>")
+@solo_dueno
+def dueno_atendido(id_reserva):
+    """Marca una reserva de hoy como atendida y la suma a la caja."""
+    con = bd()
+    r = con.execute("SELECT * FROM reservas WHERE id = ? AND estado = 'activa'", (id_reserva,)).fetchone()
+    monto = monto_escrito(request.form.get("monto"))
+    if not r:
+        flash("No se encontró esa reserva.", "error")
+    elif monto <= 0:
+        flash("Escribe cuánto cobraste.", "error")
+    elif con.execute("SELECT 1 FROM cortes WHERE reserva_id = ?", (id_reserva,)).fetchone():
+        flash("Esa reserva ya estaba marcada como atendida.", "error")
+    else:
+        con.execute(
+            "INSERT INTO cortes (fecha, hora, servicio, monto, cliente, reserva_id) VALUES (?, ?, ?, ?, ?, ?)",
+            (ahora().date().isoformat(), r["hora"], r["servicio"], monto, r["nombre"], id_reserva),
+        )
+        con.commit()
+        flash(f"{r['nombre']} atendido · {peso(monto)} sumado a la caja.", "ok")
+    return redirect(url_for("dueno"))
+
+
+@app.post("/dueno/borrar-corte/<int:id_corte>")
+@solo_dueno
+def dueno_borrar_corte(id_corte):
+    con = bd()
+    con.execute("DELETE FROM cortes WHERE id = ?", (id_corte,))
+    con.commit()
+    flash("Corte borrado de la caja.", "ok")
+    return redirect(url_for("dueno"))
+
+
+# =====================================================================
+# SERVICIOS Y PRECIOS (el dueño los cambia desde el panel)
+# =====================================================================
+
+CATEGORIAS = ["Barbería", "Color"]
+FOTO_POR_CATEGORIA = {"Barbería": "corte2.jpg", "Color": "corte5.jpg"}   # foto para los servicios nuevos
+
+
+def precio_ordenado(texto):
+    """Lo que escribe el dueño -> como se muestra en la página.
+    '8000' -> '$8.000' · '35000 - 55000' -> '$35.000 – $55.000' · '' o 'consultar' -> 'Consultar'"""
+    numeros = [int(x.replace(".", "")) for x in re.findall(r"\d[\d.]*", (texto or "").replace(",", ""))]
+    numeros = [n for n in numeros if n > 0]
+    if not numeros:
+        return "Consultar"
+    if min(numeros) == max(numeros):
+        return peso(numeros[0])
+    return f"{peso(min(numeros))} – {peso(max(numeros))}"
+
+
+@app.post("/dueno/servicios/guardar")
+@solo_dueno
+def dueno_guardar_servicios():
+    con = bd()
+    cambiados = 0
+    for s in lista_servicios():
+        nombre = request.form.get(f"nombre_{s['id']}", "").strip()[:40]
+        if not nombre:
+            continue        # si dejó el nombre vacío, ese servicio no se toca
+        detalle = request.form.get(f"detalle_{s['id']}", "").strip()[:80]
+        precio = precio_ordenado(request.form.get(f"precio_{s['id']}"))
+        if (nombre, detalle, precio) != (s["nombre"], s["detalle"], s["precio"]):
+            con.execute("UPDATE servicios SET nombre = ?, detalle = ?, precio = ? WHERE id = ?",
+                        (nombre, detalle, precio, s["id"]))
+            cambiados += 1
+    con.commit()
+    flash(f"Precios guardados ({cambiados} servicio(s) cambiado(s))." if cambiados else "No había cambios que guardar.", "ok")
+    return redirect(url_for("dueno") + "#servicios")
+
+
+@app.post("/dueno/servicios/agregar")
+@solo_dueno
+def dueno_agregar_servicio():
+    categoria = request.form.get("categoria", "")
+    nombre = request.form.get("nombre", "").strip()[:40]
+    if categoria not in CATEGORIAS or not nombre:
+        flash("Escribe el nombre del servicio.", "error")
+        return redirect(url_for("dueno") + "#servicios")
+    con = bd()
+    con.execute(
+        "INSERT INTO servicios (categoria, nombre, detalle, precio, foto) VALUES (?, ?, ?, ?, ?)",
+        (categoria, nombre, request.form.get("detalle", "").strip()[:80],
+         precio_ordenado(request.form.get("precio")), FOTO_POR_CATEGORIA[categoria]),
+    )
+    con.commit()
+    flash(f"Servicio agregado: {nombre}.", "ok")
+    return redirect(url_for("dueno") + "#servicios")
+
+
+@app.post("/dueno/servicios/borrar/<int:id_servicio>")
+@solo_dueno
+def dueno_borrar_servicio(id_servicio):
+    con = bd()
+    if con.execute("SELECT COUNT(*) FROM servicios").fetchone()[0] <= 1:
+        flash("Tiene que quedar al menos un servicio.", "error")
+    else:
+        con.execute("DELETE FROM servicios WHERE id = ?", (id_servicio,))
+        con.commit()
+        flash("Servicio borrado. Las reservas que ya lo tenían no cambian.", "ok")
+    return redirect(url_for("dueno") + "#servicios")
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", debug=True)
