@@ -23,7 +23,6 @@
     <nav class="barra-links">
       <a href="#trabajos" data-nombre="Trabajos">Trabajos</a>
       <a href="#carta" data-nombre="Precios">Precios</a>
-      <a href="#academia" data-nombre="Cursos">Cursos</a>
       <a href="#contacto" data-nombre="Contacto">Contacto</a>
     </nav>
     <a href="#agenda" class="barra-cta" data-nombre="Agenda"><i></i>Agendar hora</a>
@@ -34,8 +33,7 @@
       <a href="#trabajos" data-nombre="Trabajos" style="--i:0"><small>01</small>Trabajos</a>
       <a href="#carta" data-nombre="Precios" style="--i:1"><small>02</small>Precios</a>
       <a href="#agenda" data-nombre="Agenda" style="--i:2"><small>03</small>Agendar hora</a>
-      <a href="#academia" data-nombre="Cursos" style="--i:3"><small>04</small>Cursos</a>
-      <a href="#contacto" data-nombre="Contacto" style="--i:4"><small>05</small>Contacto</a>
+      <a href="#contacto" data-nombre="Contacto" style="--i:3"><small>04</small>Contacto</a>
     </nav>
     <p>Barbero &amp; colorista · Curicó, Chile · @joakobarber._00</p>
   </div>
@@ -177,41 +175,10 @@
     </div>
   </section>
 
-  <!-- ==================== ACADEMIA ==================== -->
-  <section class="academia" id="academia">
-    <div class="envoltura">
-      <div class="capitulo sube"><b>05</b>Cursos</div>
-      <div class="academia-cabeza">
-        <h2 class="titulo sube">Aprende <em>el oficio</em></h2>
-        <p class="sube" style="--d:.1s">Tres niveles, desde cero hasta técnicas avanzadas. Próximos cursos: <b>{{ negocio.fecha_cursos }}</b>. Cupos limitados.</p>
-      </div>
-      <div class="pila" id="pila">
-        <!-- Los cursos se cambian en app.py (lista CURSOS) -->
-        {% for curso in cursos %}
-        <article class="curso">
-          <div><span class="curso-nivel">{{ curso.nivel }}</span><h3>{{ curso.nombre }}</h3><div class="curso-precio">{{ curso.precio }}</div><p class="curso-datos">{{ curso.datos }}</p></div>
-          <div class="curso-der">
-            <ul>{% for tema in curso.temas %}<li>{{ tema }}</li>{% endfor %}</ul>
-            <a class="boton" target="_blank" data-curso="{{ curso.nombre | lower }}">Quiero inscribirme <span>→</span></a>
-          </div>
-        </article>
-        {% endfor %}
-      </div>
-
-      <!-- Las preguntas se cambian en app.py (lista PREGUNTAS) -->
-      <div class="faq">
-        <h3 class="sube">Preguntas <em>frecuentes</em></h3>
-        {% for pregunta, respuesta in preguntas %}
-        <div class="pregunta sube"><button>{{ pregunta }}<i>+</i></button><div class="respuesta"><div><p>{{ respuesta }}</p></div></div></div>
-        {% endfor %}
-      </div>
-    </div>
-  </section>
-
   <!-- ==================== CONTACTO ==================== -->
   <section class="contacto" id="contacto">
     <div class="envoltura">
-      <div class="capitulo sube"><b>06</b>Contacto</div>
+      <div class="capitulo sube"><b>05</b>Contacto</div>
       <h2 class="titulo sube">Pasa por <em>la silla</em></h2>
       <div class="contacto-grid">
         <div>
