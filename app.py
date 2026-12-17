@@ -345,8 +345,10 @@ def lista_servicios():
 
 
 def limpiar_telefono(texto):
-    """Deja solo los últimos 9 números: '+56 9 1234 5678' -> '912345678'."""
-    return re.sub(r"\D", "", texto or "")[-9:]
+    """Deja solo los últimos 9 números: '+56 9 1234 5678' -> '912345678'.
+    Si escriben solo 8 números (porque el +56 9 ya aparece en la página), se agrega el 9."""
+    numeros = re.sub(r"\D", "", texto or "")[-9:]
+    return "9" + numeros if len(numeros) == 8 else numeros
 
 
 @app.template_filter("ampm")

@@ -42,9 +42,11 @@
   </header>
 
   <main class="envoltura">
-    {% for categoria, mensaje in get_flashed_messages(with_categories=true) %}
-      <p class="aviso {{ categoria }}">{{ mensaje }}</p>
-    {% endfor %}
+    <div class="avisos" id="avisos">
+      {% for categoria, mensaje in get_flashed_messages(with_categories=true) %}
+        <p class="aviso {{ categoria }}">{{ mensaje }}</p>
+      {% endfor %}
+    </div>
 
     <div class="resumen">
       <div><b>{{ total_hoy }}</b><span>Reservas hoy</span></div>
@@ -394,11 +396,31 @@
     return (a % 12 || 12) + ":" + String(b).padStart(2, "0") + (a < 12 ? " AM" : " PM");
   }
 
-  // Calendario: al tocar un día se muestran sus horas
-  document.querySelectorAll(".cal-tab").forEach(boton => boton.addEventListener("click", () => {
+  // Calendario: al tocar un día se muestran sus horas (y se recuerda el día elegido)
+  function elegirDia(boton) {
     document.querySelectorAll(".cal-tab").forEach(b => b.classList.toggle("activo", b === boton));
     document.querySelectorAll(".cal-lista").forEach(l => l.hidden = l.dataset.dia !== boton.dataset.dia);
+    sessionStorage.setItem("panelDia", boton.dataset.dia);
+  }
+  document.querySelectorAll(".cal-tab").forEach(boton => boton.addEventListener("click", () => elegirDia(boton)));
+  const diaGuardado = document.querySelector(`.cal-tab[data-dia="${sessionStorage.getItem("panelDia")}"]`);
+  if (diaGuardado) elegirDia(diaGuardado);
+
+  // Al guardar, borrar o agregar algo, la página vuelve a donde estabas (no al principio)
+  document.querySelectorAll("form").forEach(f => f.addEventListener("submit", e => {
+    if (!e.defaultPrevented && f.target !== "_blank") sessionStorage.setItem("panelScroll", scrollY);
   }));
+  const yGuardado = sessionStorage.getItem("panelScroll");
+  if (yGuardado !== null) {
+    sessionStorage.removeItem("panelScroll");
+    history.scrollRestoration = "manual";
+    const volver = () => window.scrollTo(0, Number(yGuardado));
+    volver();
+    window.addEventListener("load", volver);
+  }
+
+  // Los mensajes ("Reserva cancelada", etc.) aparecen flotando arriba y se van solos
+  document.querySelectorAll("#avisos .aviso").forEach(a => setTimeout(() => a.classList.add("chao"), 4500));
 
   // "Agregar reserva": al elegir el día, se muestran solo sus horas libres
   (function () {
@@ -417,6 +439,7 @@
   // Botón "Borrar" de cada servicio (pregunta antes de borrar)
   document.querySelectorAll("[data-borrar]").forEach(boton => boton.addEventListener("click", () => {
     if (!confirm("¿Borrar " + boton.dataset.nombre + "? Ya no se podrá reservar.")) return;
+    sessionStorage.setItem("panelScroll", scrollY);
     boton.form.action = boton.dataset.borrar;
     boton.form.noValidate = true;
     boton.form.submit();

@@ -422,3 +422,8 @@ html:not([lang="es"]) .curso h3 { font-size: clamp(1.9rem, 3.2vw, 3rem); }
 /* ---------- Link "Acceso dueño" arriba ---------- */
 .hero-meta .acceso { color: var(--gris); transition: color .3s; }
 .hero-meta .acceso:hover { color: var(--violeta); }
+
+/* ---------- Teléfono con +56 9 fijo ---------- */
+.campo-fono { position: relative; }
+.campo-fono span { position: absolute; left: 20px; top: 50%; translate: 0 -50%; font-weight: 600; color: var(--tinta); pointer-events: none; }
+.campos .campo-fono input { padding-left: 74px; }
