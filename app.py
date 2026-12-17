@@ -27,6 +27,16 @@ from flask import (Flask, flash, g, jsonify, redirect, render_template,
 app = Flask(__name__)
 
 
+@app.url_defaults
+def version_estaticos(endpoint, values):
+    """Agrega ?v=... a los CSS, JS e imágenes. Así, cuando cambias un archivo,
+    el navegador de los clientes baja la versión nueva y no usa la vieja guardada."""
+    if endpoint == "static" and "filename" in values:
+        ruta = os.path.join(app.static_folder, values["filename"])
+        if os.path.isfile(ruta):
+            values["v"] = int(os.path.getmtime(ruta))
+
+
 # =====================================================================
 # DATOS DE LA BARBERÍA  (CAMBIA aquí lo que necesites)
 # =====================================================================
