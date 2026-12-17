@@ -75,7 +75,7 @@ HORARIO = {
 }
 
 # Cada cuántos minutos hay una hora disponible y cuántos días se puede agendar
-INTERVALO_MINUTOS = 45
+INTERVALO_MINUTOS = 60
 DIAS_PARA_AGENDAR = 14
 
 # Máximo de horas futuras que puede tener reservadas un mismo teléfono
