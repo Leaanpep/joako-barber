@@ -49,6 +49,13 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
     return (a % 12 || 12) + ":" + String(b).padStart(2, "0") + (a < 12 ? " AM" : " PM");
   }
 
+  // Última hora que se puede reservar: cierre 23:00 con horas de 60 min -> '22:00'
+  function ultimaHora(cierre) {
+    const [a, b] = cierre.split(":").map(Number);
+    const m = a * 60 + b - CONFIG.intervaloMinutos;
+    return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  }
+
   /* ---------- Horario ---------- */
   const NOMBRES = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
   const BONITO = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -57,7 +64,7 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
   const hoy = new Date();
   $("#listaHorario").innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => {
     const h = CONFIG.horario[NOMBRES[d]];
-    return `<li class="${d === hoy.getDay() ? "hoy" : ""}"><span>${BONITO[d]}</span><span>${h ? ampm(h[0]) + " – " + ampm(h[1]) : "Cerrado"}</span></li>`;
+    return `<li class="${d === hoy.getDay() ? "hoy" : ""}"><span>${BONITO[d]}</span><span>${h ? ampm(h[0]) + " – " + ampm(ultimaHora(h[1])) : "Cerrado"}</span></li>`;
   }).join("");
   $("#tFecha").textContent = hoy.toLocaleDateString("es-CL");
 
