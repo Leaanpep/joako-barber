@@ -74,13 +74,14 @@ app.secret_key = os.environ.get("SECRET_KEY") or getattr(secretos, "SECRET_KEY",
 app.permanent_session_lifetime = timedelta(days=7)
 
 # Horario de atención. None = cerrado ese día
+# (la última hora para reservar es 1 hora antes del cierre: cierre 23:00 -> última hora 10:00 PM)
 HORARIO = {
-    "lunes": ["10:00", "20:00"],
-    "martes": ["10:00", "20:00"],
-    "miercoles": ["10:00", "20:00"],
-    "jueves": ["10:00", "20:00"],
-    "viernes": ["10:00", "20:00"],
-    "sabado": ["10:00", "18:00"],
+    "lunes": ["10:00", "23:00"],
+    "martes": ["10:00", "23:00"],
+    "miercoles": ["10:00", "23:00"],
+    "jueves": ["10:00", "23:00"],
+    "viernes": ["10:00", "23:00"],
+    "sabado": ["10:00", "23:00"],
     "domingo": None,
 }
 
