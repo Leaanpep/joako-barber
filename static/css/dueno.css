@@ -201,3 +201,22 @@ section h2 { font-size: clamp(1.8rem, 5vw, 2.6rem); margin-bottom: 16px; }
 @media (max-width: 640px) { .nueva-reserva { grid-template-columns: 1fr; } }
 .nueva-reserva .servicios-check label { display: inline; }
 .nueva-reserva .servicios-check span { color: var(--tinta); }
+
+/* ---------- Calendario de reservas ---------- */
+.cal-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 14px; scrollbar-width: thin; }
+.cal-tab { flex: 0 0 auto; display: grid; justify-items: center; gap: 2px; min-width: 68px; padding: 10px 8px; border-radius: 14px; border: 1px solid var(--linea); background: var(--papel); cursor: pointer; font: inherit; color: var(--tinta); }
+.cal-tab small { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--gris); }
+.cal-tab b { font-family: 'Syne', sans-serif; font-size: 1.35rem; line-height: 1.1; }
+.cal-tab i { font-style: normal; font-size: .72rem; font-weight: 700; color: var(--gris); }
+.cal-tab.activo { background: var(--tinta); border-color: var(--tinta); color: var(--papel); }
+.cal-tab.activo small, .cal-tab.activo i { color: #a9a7a1; }
+.cal-lista { background: var(--tinta); color: var(--papel); border-radius: 20px; padding: 22px 24px; }
+.cal-titulo { font-size: 1.5rem; margin-bottom: 12px; }
+.cal-fila { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid rgba(236, 235, 230, .12); }
+.cal-fila:last-child { border-bottom: 0; }
+.cal-hora { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(236, 235, 230, .35); }
+.cal-quien { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.cal-quien small { font-size: .82rem; color: #a9a7a1; }
+.cal-fila.libre .cal-quien, .cal-fila.cerrada .cal-quien { color: #77756f; font-size: .9rem; }
+.cal-fila.cerrada .cal-hora { color: #77756f; text-decoration: line-through; }
+.cal-lista .vacio { color: #a9a7a1; }

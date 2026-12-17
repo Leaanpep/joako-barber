@@ -43,6 +43,12 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
         <span class="fila-precio">${s.precio}<small>Agendar →</small></span>
       </a>`).join("")}`).join("");
 
+  /* ---------- Horas con AM y PM: '13:00' -> '1:00 PM' ---------- */
+  function ampm(h) {
+    const [a, b] = h.split(":").map(Number);
+    return (a % 12 || 12) + ":" + String(b).padStart(2, "0") + (a < 12 ? " AM" : " PM");
+  }
+
   /* ---------- Horario ---------- */
   const NOMBRES = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
   const BONITO = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -51,7 +57,7 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
   const hoy = new Date();
   $("#listaHorario").innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => {
     const h = CONFIG.horario[NOMBRES[d]];
-    return `<li class="${d === hoy.getDay() ? "hoy" : ""}"><span>${BONITO[d]}</span><span>${h ? h[0] + "–" + h[1] : "Cerrado"}</span></li>`;
+    return `<li class="${d === hoy.getDay() ? "hoy" : ""}"><span>${BONITO[d]}</span><span>${h ? ampm(h[0]) + " – " + ampm(h[1]) : "Cerrado"}</span></li>`;
   }).join("");
   $("#tFecha").textContent = hoy.toLocaleDateString("es-CL");
 
@@ -347,7 +353,7 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
     const nombres = elegidos().map(s => s.nombre);
     lineaTicket("#tlServicio", nombres.join(" + ") || "—", nombres.length ? nombres.map(n => `<span>${n}</span>`).join(" + ") : "");
     lineaTicket("#tlDia", estado.fecha ? fechaLarga(estado.fecha) : "—");
-    lineaTicket("#tlHora", estado.hora || "—");
+    lineaTicket("#tlHora", estado.hora ? ampm(estado.hora) : "—");
     lineaTicket("#tlCliente", $("#fNombre").value.trim() || "—");
     $("#tTotal").innerHTML = total();
     const f = faltantes();
@@ -404,10 +410,10 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
       const b = document.createElement("button");
       if (estaOcupada(estado.fecha, h)) {
         b.className = "chip ocupada"; b.disabled = true;
-        b.innerHTML = `${h}<small>Reservada</small>`;
+        b.innerHTML = `${ampm(h)}<small>Reservada</small>`;
       } else {
         b.className = "chip" + (estado.hora === h ? " elegido" : "");
-        b.textContent = h;
+        b.textContent = ampm(h);
         b.addEventListener("click", () => {
           if (estado.reservada) return;
           estado.hora = h;

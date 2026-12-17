@@ -23,7 +23,7 @@
           <div><span>Nombre</span><b>{{ r.nombre }}</b></div>
           <div><span>Servicio</span><b>{{ r.servicio }}</b></div>
           <div><span>Día</span><b>{{ dia }}</b></div>
-          <div><span>Hora</span><b>{{ r.hora }}</b></div>
+          <div><span>Hora</span><b>{{ r.hora | ampm }}</b></div>
           <div><span>Dirección</span><b>{{ negocio.direccion }}</b></div>
           <div><span>Total</span><b>{{ r.precio }}</b></div>
         </div>

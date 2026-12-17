@@ -141,6 +141,38 @@
       {% endif %}
     </section>
 
+    <!-- Calendario de reservas -->
+    <section id="calendario">
+      <h2>Calendario de <em>reservas</em></h2>
+      <p class="nota">Toca un día para ver todas sus horas y quién reservó cada una.</p>
+      <div class="cal-tabs">
+        {% for d in calendario %}
+          <button type="button" class="cal-tab{% if loop.first %} activo{% endif %}" data-dia="{{ d.fecha }}">
+            <small>{{ d.corto }}</small><b>{{ d.numero }}</b>
+            <i>{% if d.cerrado %}Cerrado{% else %}{{ d.ocupadas }}/{{ d.total }}{% endif %}</i>
+          </button>
+        {% endfor %}
+      </div>
+      {% for d in calendario %}
+        <div class="cal-lista" data-dia="{{ d.fecha }}"{% if not loop.first %} hidden{% endif %}>
+          <h3 class="cal-titulo">{{ d.titulo }}</h3>
+          {% if d.cerrado %}<p class="vacio">Este día está cerrado.</p>{% endif %}
+          {% for x in d.horas %}
+            <div class="cal-fila {{ x.estado }}">
+              <span class="cal-hora">{{ x.hora | ampm }}</span>
+              {% if x.reserva %}
+                <span class="cal-quien"><b>{{ x.reserva.nombre }}</b><small>{{ x.reserva.servicio }}</small></span>
+              {% elif x.estado == 'cerrada' %}
+                <span class="cal-quien">Cerrado</span>
+              {% else %}
+                <span class="cal-quien">Libre</span>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </section>
+
     <!-- Próximas reservas -->
     <section id="reservas">
       <h2>Próximas <em>reservas</em></h2>
@@ -180,7 +212,7 @@
         <h3 class="dia">{{ dia.titulo }} <span>{{ dia.reservas | length }}</span></h3>
         {% for r in dia.reservas %}
           <article class="reserva">
-            <div class="r-hora">{{ r.hora }}</div>
+            <div class="r-hora">{{ r.hora | ampm }}</div>
             <div class="r-datos">
               <b>{{ r.nombre }}</b>
               <span>{{ r.servicio }} · {{ r.precio }}</span>
@@ -343,7 +375,7 @@
       <div class="tabla">
         {% for r in historial %}
           <div class="fila {{ r.estado }}">
-            <span>{{ r.fecha | fecha_corta }} · {{ r.hora }}</span>
+            <span>{{ r.fecha | fecha_corta }} · {{ r.hora | ampm }}</span>
             <span>{{ r.nombre }}</span>
             <span>{{ r.servicio }}</span>
             <span>{{ r.telefono | telefono }}</span>
@@ -356,6 +388,18 @@
 {% endif %}
 
 <script>
+  // '13:00' -> '1:00 PM'
+  function ampm(h) {
+    const [a, b] = h.split(":").map(Number);
+    return (a % 12 || 12) + ":" + String(b).padStart(2, "0") + (a < 12 ? " AM" : " PM");
+  }
+
+  // Calendario: al tocar un día se muestran sus horas
+  document.querySelectorAll(".cal-tab").forEach(boton => boton.addEventListener("click", () => {
+    document.querySelectorAll(".cal-tab").forEach(b => b.classList.toggle("activo", b === boton));
+    document.querySelectorAll(".cal-lista").forEach(l => l.hidden = l.dataset.dia !== boton.dataset.dia);
+  }));
+
   // "Agregar reserva": al elegir el día, se muestran solo sus horas libres
   (function () {
     const datos = document.getElementById("horasLibres");
@@ -364,7 +408,7 @@
     const dia = document.getElementById("nrDia"), hora = document.getElementById("nrHora");
     function llenarHoras() {
       const elegido = dias.find(d => d.fecha === dia.value);
-      hora.innerHTML = (elegido ? elegido.horas : []).map(h => `<option>${h}</option>`).join("");
+      hora.innerHTML = (elegido ? elegido.horas : []).map(h => `<option value="${h}">${ampm(h)}</option>`).join("");
     }
     dia.addEventListener("change", llenarHoras);
     llenarHoras();

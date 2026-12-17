@@ -339,6 +339,16 @@ def limpiar_telefono(texto):
     return re.sub(r"\D", "", texto or "")[-9:]
 
 
+@app.template_filter("ampm")
+def ampm(hora):
+    """'13:00' -> '1:00 PM' · '10:00' -> '10:00 AM'"""
+    try:
+        h, m = (int(x) for x in hora.split(":"))
+    except (ValueError, AttributeError):
+        return hora
+    return f"{(h % 12) or 12}:{m:02d} {'AM' if h < 12 else 'PM'}"
+
+
 @app.template_filter("telefono")
 def telefono_bonito(t):
     return f"+56 {t[0]} {t[1:5]} {t[5:]}" if len(t) == 9 else t
@@ -628,6 +638,35 @@ def dueno():
         if libres:
             dias_libres.append({"fecha": d.isoformat(), "titulo": fecha_bonita(d.isoformat(), hoy), "horas": libres})
 
+    # ----- Calendario: todas las horas de cada día y quién reservó -----
+    reserva_en = {(r["fecha"], r["hora"]): r for r in proximas}
+    cerradas_por_dia = horas_cerradas_de()
+    calendario = []
+    for i in range(DIAS_PARA_AGENDAR):
+        d = hoy + timedelta(days=i)
+        horario = HORARIO[DIAS_SEMANA[d.weekday()]]
+        if not horario:
+            continue                      # días que no se atiende (ej. domingo)
+        f = d.isoformat()
+        estados = {}
+        if f not in cerrados_set:
+            rangos = [(a_minutos(a), a_minutos(b)) for a, b in cerradas_por_dia.get(f, [])]
+            m = a_minutos(horario[0])
+            while m + INTERVALO_MINUTOS <= a_minutos(horario[1]):
+                choca = any(m < hasta and m + INTERVALO_MINUTOS > desde for desde, hasta in rangos)
+                estados[f"{m // 60:02d}:{m % 60:02d}"] = "cerrada" if choca else "libre"
+                m += INTERVALO_MINUTOS
+        horas = []
+        for h in sorted(set(estados) | {h for (fe, h) in reserva_en if fe == f}):
+            r = reserva_en.get((f, h))
+            horas.append({"hora": h, "reserva": r, "estado": "ocupada" if r else estados.get(h, "libre")})
+        calendario.append({
+            "fecha": f, "titulo": fecha_bonita(f, hoy), "corto": DIAS_BONITOS[d.weekday()][:3],
+            "numero": d.day, "cerrado": f in cerrados_set, "horas": horas,
+            "ocupadas": sum(1 for x in horas if x["reserva"]),
+            "total": sum(1 for x in horas if x["estado"] != "cerrada"),
+        })
+
     servicios = lista_servicios()
     servicios_caja = [{"id": s["id"], "nombre": s["nombre"], "minimo": precio_minimo(s["precio"])} for s in servicios]
 
@@ -648,6 +687,7 @@ def dueno():
         servicios_caja=servicios_caja,
         servicios=servicios,
         dias_libres=dias_libres,
+        calendario=calendario,
         total_hoy=sum(1 for r in proximas if r["fecha"] == hoy.isoformat()),
         total_proximas=len(proximas),
         hoy=hoy.isoformat(),
@@ -751,7 +791,7 @@ def dueno_reservar():
     except sqlite3.IntegrityError:
         flash("Esa hora ya está reservada. Elige otra.", "error")
         return volver
-    flash(f"Reserva agregada: {nombre} · {fecha_bonita(dia.isoformat(), ahora().date())} a las {hora}.", "ok")
+    flash(f"Reserva agregada: {nombre} · {fecha_bonita(dia.isoformat(), ahora().date())} a las {ampm(hora)}.", "ok")
     return volver
 
 
@@ -897,7 +937,7 @@ def mensaje_recordatorio(r):
         f"Hola {r['nombre']}! 👋 Te escribo de {NEGOCIO['nombre']} para recordarte tu hora:\n\n"
         f"✂️ {r['servicio']} ({r['precio']})\n"
         f"📅 {dia}\n"
-        f"🕐 {r['hora']}\n"
+        f"🕐 {ampm(r['hora'])}\n"
         f"📍 {NEGOCIO['direccion']}\n\n"
     )
     en_internet = not any(x in URL_PAGINA for x in ("127.0.0.1", "localhost", "192.168."))
