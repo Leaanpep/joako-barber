@@ -41,14 +41,24 @@
     <a href="#agenda" class="barra-cta" data-nombre="Agenda"><i></i>Agendar hora</a>
     <button class="barra-menu" id="botonMenu">Menú</button>
   </header>
-  <div class="menu-panel">
-    <nav>
-      <a href="#trabajos" data-nombre="Trabajos" style="--i:0"><small>01</small>Trabajos</a>
-      <a href="#carta" data-nombre="Precios" style="--i:1"><small>02</small>Precios</a>
-      <a href="#agenda" data-nombre="Agenda" style="--i:2"><small>03</small>Agendar hora</a>
-      <a href="#contacto" data-nombre="Contacto" style="--i:3"><small>04</small>Contacto</a>
+  <div class="menu-panel" id="menuPanel">
+    <nav class="menu-lista">
+      <a href="#trabajos" data-nombre="Trabajos" style="--i:0"><small>01</small><span>Trabajos</span><i>→</i></a>
+      <a href="#carta" data-nombre="Precios" style="--i:1"><small>02</small><span>Precios</span><i>→</i></a>
+      <a href="#agenda" data-nombre="Agenda" style="--i:2"><small>03</small><span>Agendar hora</span><i>→</i></a>
+      <a href="#contacto" data-nombre="Contacto" style="--i:3"><small>04</small><span>Contacto</span><i>→</i></a>
     </nav>
-    <p>Barbero &amp; colorista · Curicó, Chile · @joakobarber._00</p>
+    <div class="menu-pie" style="--i:4">
+      <a href="#agenda" class="menu-cta" data-nombre="Agenda">Agenda tu hora <b>→</b></a>
+      <div class="menu-datos">
+        <div><small>Dónde</small><a href="https://www.google.com/maps/dir/?api=1&destination={{ negocio.latitud }},{{ negocio.longitud }}" target="_blank">{{ negocio.direccion }}</a></div>
+        <div><small>Hoy</small><span id="menuHorario"></span></div>
+      </div>
+      <div class="menu-redes">
+        <a href="https://wa.me/{{ negocio.whatsapp }}" target="_blank">WhatsApp ↗</a>
+        <a href="{{ negocio.instagram }}" target="_blank">Instagram ↗</a>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== PORTADA ==================== -->

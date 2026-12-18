@@ -69,6 +69,9 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
     return `<li class="${d === hoy.getDay() ? "hoy" : ""}"><span>${BONITO[d]}</span><span>${h ? ampm(h[0]) + " – " + ampm(ultimaHora(h[1])) : "Cerrado"}</span></li>`;
   }).join("");
   $("#tFecha").textContent = hoy.toLocaleDateString("es-CL");
+  // horario de hoy en el menú del celular
+  const horarioHoy = CONFIG.horario[NOMBRES[hoy.getDay()]];
+  $("#menuHorario").textContent = horarioHoy ? ampm(horarioHoy[0]) + " – " + ampm(ultimaHora(horarioHoy[1])) : "Cerrado";
 
   /* ---------- Scroll suave ---------- */
   let lenis = null;
