@@ -223,10 +223,14 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
       cinta.style.transform = `translate3d(${cintaX}px,0,0) skewX(${limitar(-velocidad * 0.3, -12, 12)}deg)`;
 
       // parallax de las fotos de portada
+      // (se usa "translate" y no "transform": así no choca con la animación de entrada,
+      //  que tiene una transición lenta en "transform" y hacía que la foto se moviera atrasada)
       parallax.forEach(img => {
         const r = img.parentElement.getBoundingClientRect();
         if (r.bottom < 0 || r.top > vh) return;
-        img.style.transform = `translate3d(0, ${(-(r.top + r.height / 2 - vh / 2) * parseFloat(img.dataset.parallax)).toFixed(1)}px, 0)`;
+        const max = r.height * 0.1;   // la foto es 20% más alta que su marco: se mueve hasta 10% arriba o abajo
+        const mover = limitar(-(r.top + r.height / 2 - vh / 2) * parseFloat(img.dataset.parallax), -max, max);
+        img.style.translate = `0 ${mover.toFixed(1)}px`;
       });
 
       // cursor
