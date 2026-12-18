@@ -231,3 +231,4 @@ section h2 { font-size: clamp(1.8rem, 5vw, 2.6rem); margin-bottom: 16px; }
 .cerrar-dia .horas-cerrar { grid-column: 1 / -1; display: grid; gap: 8px; }
 .cerrar-dia .horas-cerrar label { display: inline; }
 .cerrar-dia .horas-cerrar input:not(:checked) + span { color: var(--tinta); }
+.cerrar-dia .horas-cerrar label[hidden], .cerrar-dia [hidden] { display: none; }

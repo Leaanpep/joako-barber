@@ -700,6 +700,7 @@ def dueno():
         servicios_caja=servicios_caja,
         servicios=servicios,
         horas_posibles=horas_de_atencion(),
+        horario=HORARIO,
         dias_libres=dias_libres,
         calendario=calendario,
         total_hoy=sum(1 for r in proximas if r["fecha"] == hoy.isoformat()),

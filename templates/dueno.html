@@ -298,7 +298,7 @@
     <section>
       <h2>Días y horas <em>cerradas</em></h2>
       <p class="nota">Elige el día y marca las horas que no vas a atender. Si no marcas ninguna hora, se cierra el día completo.</p>
-      <form class="cerrar-dia" method="post" action="{{ url_for('dueno_cerrar_dia') }}">
+      <form class="cerrar-dia" method="post" action="{{ url_for('dueno_cerrar_dia') }}" data-horario='{{ horario | tojson }}'>
         <input type="hidden" name="csrf" value="{{ csrf() }}">
         <label>Día<input name="fecha" type="date" min="{{ hoy }}" required></label>
         <div class="ancho horas-cerrar">
@@ -308,6 +308,7 @@
               <label><input type="checkbox" name="horas" value="{{ h }}"><span>{{ h | ampm }}</span></label>
             {% endfor %}
           </div>
+          <p class="vacio" id="sinHoras" hidden></p>
         </div>
         <label class="ancho">Motivo (opcional)<input name="motivo" placeholder="ej. viaje, trámite, médico"></label>
         <button class="btn rojo">Cerrar</button>
@@ -411,6 +412,42 @@
   document.querySelectorAll(".cal-tab").forEach(boton => boton.addEventListener("click", () => elegirDia(boton)));
   const diaGuardado = document.querySelector(`.cal-tab[data-dia="${sessionStorage.getItem("panelDia")}"]`);
   if (diaGuardado) elegirDia(diaGuardado);
+
+  // Cerrar horas: al elegir el día se ocultan las horas que ya pasaron (si es hoy)
+  // y las que no son del horario de ese día (ej. domingo cerrado)
+  (function () {
+    const form = document.querySelector("form.cerrar-dia");
+    if (!form) return;
+    const horario = JSON.parse(form.dataset.horario);
+    const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+    const fecha = form.querySelector("[name=fecha]"), aviso = document.getElementById("sinHoras");
+    const minutos = h => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+    function actualizar() {
+      const ahora = new Date();
+      const hoy = ahora.getFullYear() + "-" + String(ahora.getMonth() + 1).padStart(2, "0") + "-" + String(ahora.getDate()).padStart(2, "0");
+      let visibles = 0, mensaje = "";
+      const dia = fecha.value ? horario[DIAS[new Date(fecha.value + "T12:00").getDay()]] : null;
+      form.querySelectorAll("[name=horas]").forEach(c => {
+        let ver = true;
+        if (fecha.value) {
+          const m = minutos(c.value);
+          if (!dia) ver = false;                                                   // ese día no se atiende
+          else if (m < minutos(dia[0]) || m >= minutos(dia[1])) ver = false;      // fuera del horario
+          else if (fecha.value === hoy && m <= ahora.getHours() * 60 + ahora.getMinutes()) ver = false;  // ya pasó
+        }
+        c.closest("label").hidden = !ver;
+        if (!ver) c.checked = false;
+        if (ver) visibles++;
+      });
+      if (fecha.value && !dia) mensaje = "Ese día no se atiende.";
+      else if (fecha.value && !visibles) mensaje = "Ya no quedan horas hoy. Si tocas Cerrar, se cierra el día completo.";
+      aviso.textContent = mensaje;
+      aviso.hidden = !mensaje;
+    }
+    fecha.addEventListener("input", actualizar);
+    fecha.addEventListener("change", actualizar);
+    actualizar();
+  })();
 
   // Al guardar, borrar o agregar algo, la página vuelve a donde estabas (no al principio)
   document.querySelectorAll("form").forEach(f => f.addEventListener("submit", e => {
