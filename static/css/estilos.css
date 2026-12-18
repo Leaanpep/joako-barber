@@ -67,7 +67,7 @@ html.js .destapa.visible > img { clip-path: inset(0 0 0 0); transform: scale(1);
 .barra-cta:hover { transform: scale(1.04); background: var(--tinta); }
 .barra-cta i { width: 8px; height: 8px; border-radius: 50%; background: #7dffb0; box-shadow: 0 0 0 0 rgba(125, 255, 176, .7); animation: pulso 2s infinite; }
 @keyframes pulso { 70% { box-shadow: 0 0 0 9px rgba(125, 255, 176, 0); } 100% { box-shadow: 0 0 0 0 rgba(125, 255, 176, 0); } }
-.barra-menu { display: none; padding: 11px 18px; border-radius: 100px; background: var(--tinta); color: var(--papel); font-weight: 700; font-size: .9rem; }
+.barra-menu { display: block; cursor: pointer; border: 0; font-family: inherit; padding: 11px 18px; border-radius: 100px; background: var(--tinta); color: var(--papel); font-weight: 700; font-size: .9rem; }
 /* ---------- Menú del celular ---------- */
 .menu-panel { position: fixed; inset: 0; z-index: 90; background: var(--tinta); color: var(--papel); padding: 104px 24px max(26px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: space-between; gap: 28px; overflow-y: auto; visibility: hidden; clip-path: inset(0 0 100% 0); transition: clip-path .6s var(--cortina), visibility 0s .6s; }
 .menu-abierto .menu-panel { visibility: visible; clip-path: inset(0 0 0 0); transition: clip-path .6s var(--cortina), visibility 0s; }
@@ -450,3 +450,19 @@ html:not([lang="es"]) .curso h3 { font-size: clamp(1.9rem, 3.2vw, 3rem); }
   .cinta-pista { backface-visibility: hidden; }
 }
 .menu-abierto .whatsapp { opacity: 0; pointer-events: none; }
+
+/* ---------- Menú en computador: misma idea, en dos columnas ---------- */
+@media (min-width: 1001px) {
+  .menu-panel { display: grid; grid-template-columns: 1.35fr 1fr; align-items: end; align-content: center; gap: 7vw; padding: 140px max(5vw, calc((100% - 1240px) / 2)) 64px; overflow: hidden; }
+  .menu-lista a { grid-template-columns: 64px 1fr auto; padding: 22px 4px; }
+  .menu-lista small { font-size: .8rem; }
+  .menu-lista span { font-size: clamp(2.6rem, 4.4vw, 4.2rem); }
+  .menu-lista i { font-size: 1.5rem; }
+  .menu-pie { gap: 24px; padding-bottom: 6px; }
+  .menu-cta { font-size: 1.05rem; padding: 10px 10px 10px 26px; transition: background .3s; }
+  .menu-cta:hover { background: #c92a28; }
+  .menu-datos a, .menu-datos span { font-size: 1rem; }
+  .menu-redes a { transition: background .3s, color .3s; }
+  .menu-redes a:hover { background: var(--papel); color: var(--tinta); }
+}
+.menu-abierto .barra { background: var(--papel); }
