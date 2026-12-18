@@ -6,6 +6,19 @@
   <title>Joako Barber | Barbero y colorista en Curicó</title>
   <meta name="description" content="Joako Barber, barbero en Curicó. Aquí puedes encontrar cortes con máquina y tijera, para todas las edades y pensado únicamente para mejorar tu look. Agenda tu hora online.">
   <meta name="theme-color" content="#ecebe6">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32.png') }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='img/icono-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+  <!-- Cómo se ve el link al compartirlo (WhatsApp, Facebook, Instagram) -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Joako Barber">
+  <meta property="og:title" content="Joako Barber | Barbero en Curicó">
+  <meta property="og:description" content="Cortes con máquina y tijera, para todas las edades. Agenda tu hora online.">
+  <meta property="og:url" content="{{ url_pagina }}/">
+  <meta property="og:image" content="{{ url_pagina }}{{ url_for('static', filename='img/og.jpg') }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Manrope:wght@400;500;600;700&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">

@@ -413,6 +413,15 @@ def solo_dueno(funcion):
 # PÁGINA PRINCIPAL
 # =====================================================================
 
+app.jinja_env.globals["url_pagina"] = URL_PAGINA.rstrip("/")
+
+
+@app.route("/favicon.ico")
+def favicon():
+    """Ícono de la pestaña (algunos navegadores lo buscan siempre en esta dirección)."""
+    return app.send_static_file("favicon.ico")
+
+
 @app.route("/")
 def inicio():
     # Datos que usa el JavaScript de la página (agenda, carta de precios, WhatsApp)
