@@ -297,12 +297,18 @@
     <!-- Días y horas cerradas -->
     <section>
       <h2>Días y horas <em>cerradas</em></h2>
-      <p class="nota">Elige el día. Si no pones horas se cierra el día completo; si pones "desde" y "hasta", solo se cierran esas horas.</p>
+      <p class="nota">Elige el día y marca las horas que no vas a atender. Si no marcas ninguna hora, se cierra el día completo.</p>
       <form class="cerrar-dia" method="post" action="{{ url_for('dueno_cerrar_dia') }}">
         <input type="hidden" name="csrf" value="{{ csrf() }}">
         <label>Día<input name="fecha" type="date" min="{{ hoy }}" required></label>
-        <label>Desde (opcional)<input name="desde" type="time" step="900"></label>
-        <label>Hasta (opcional)<input name="hasta" type="time" step="900"></label>
+        <div class="ancho horas-cerrar">
+          <span class="etiqueta-campo">Horas a cerrar (opcional)</span>
+          <div class="servicios-check">
+            {% for h in horas_posibles %}
+              <label><input type="checkbox" name="horas" value="{{ h }}"><span>{{ h | ampm }}</span></label>
+            {% endfor %}
+          </div>
+        </div>
         <label class="ancho">Motivo (opcional)<input name="motivo" placeholder="ej. viaje, trámite, médico"></label>
         <button class="btn rojo">Cerrar</button>
       </form>

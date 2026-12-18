@@ -226,3 +226,8 @@ section h2 { font-size: clamp(1.8rem, 5vw, 2.6rem); margin-bottom: 16px; }
 .avisos .aviso { margin: 0; background: #f8e4e3; box-shadow: 0 14px 30px -14px rgba(0, 0, 0, .4); transition: opacity .5s, translate .5s; }
 .avisos .aviso.ok { background: #dff1e6; }
 .avisos .aviso.chao { opacity: 0; translate: 0 -10px; }
+
+/* ---------- Cerrar horas: botones de hora ---------- */
+.cerrar-dia .horas-cerrar { grid-column: 1 / -1; display: grid; gap: 8px; }
+.cerrar-dia .horas-cerrar label { display: inline; }
+.cerrar-dia .horas-cerrar input:not(:checked) + span { color: var(--tinta); }

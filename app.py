@@ -589,7 +589,7 @@ def dueno():
         for f in con.execute("SELECT * FROM dias_cerrados WHERE fecha >= ?", (hoy.isoformat(),))
     ] + [
         {"tipo": "horas", "id": f["id"], "fecha": f["fecha"] + f["desde"], "titulo": fecha_bonita(f["fecha"], hoy),
-         "horas": f"De {f['desde']} a {f['hasta']}", "motivo": f["motivo"]}
+         "horas": f"De {ampm(f['desde'])} a {ampm(f['hasta'])}", "motivo": f["motivo"]}
         for f in con.execute("SELECT * FROM horas_cerradas WHERE fecha >= ?", (hoy.isoformat(),))
     ]
     cerrados.sort(key=lambda c: c["fecha"])
@@ -699,6 +699,7 @@ def dueno():
         hay_historial_cortes=sum(conteo) > 0,
         servicios_caja=servicios_caja,
         servicios=servicios,
+        horas_posibles=horas_de_atencion(),
         dias_libres=dias_libres,
         calendario=calendario,
         total_hoy=sum(1 for r in proximas if r["fecha"] == hoy.isoformat()),
@@ -881,24 +882,33 @@ def dueno_cerrar_dia():
     if dia < hoy:
         flash("No puedes cerrar un día que ya pasó.", "error")
         return redirect(url_for("dueno"))
-    desde = request.form.get("desde", "").strip()
-    hasta = request.form.get("hasta", "").strip()
+    # Horas marcadas (ej. 13:00, 14:00, 15:00). Si no marcó ninguna, se cierra el día completo.
+    validas = set(horas_de_atencion())
+    marcadas = sorted({h for h in request.form.getlist("horas") if h in validas})
     motivo = request.form.get("motivo", "").strip()[:120]
-    hora_ok = lambda h: re.fullmatch(r"\d{2}:\d{2}", h) is not None
     con = bd()
 
-    if desde or hasta:
-        # Solo algunas horas del día
-        if not (hora_ok(desde) and hora_ok(hasta)) or desde >= hasta:
-            flash("Revisa las horas: la hora 'desde' tiene que ser antes que la hora 'hasta'.", "error")
-            return redirect(url_for("dueno"))
-        con.execute("INSERT INTO horas_cerradas (fecha, desde, hasta, motivo) VALUES (?, ?, ?, ?)",
-                    (dia.isoformat(), desde, hasta, motivo))
-        reservas = con.execute(
-            "SELECT COUNT(*) FROM reservas WHERE fecha = ? AND estado = 'activa' AND hora >= ? AND hora < ?",
-            (dia.isoformat(), desde, hasta),
-        ).fetchone()[0]
-        mensaje = f"{fecha_bonita(dia.isoformat(), hoy)}: quedó cerrado de {desde} a {hasta}."
+    if marcadas:
+        # Junta las horas seguidas en un solo rango: 13:00, 14:00, 15:00 -> de 13:00 a 16:00
+        rangos = []
+        for h in marcadas:
+            inicio, fin = a_minutos(h), a_minutos(h) + INTERVALO_MINUTOS
+            if rangos and rangos[-1][1] == inicio:
+                rangos[-1][1] = fin
+            else:
+                rangos.append([inicio, fin])
+        texto = lambda m: f"{m // 60:02d}:{m % 60:02d}"
+        reservas = 0
+        for inicio, fin in rangos:
+            desde, hasta = texto(inicio), texto(fin)
+            con.execute("INSERT INTO horas_cerradas (fecha, desde, hasta, motivo) VALUES (?, ?, ?, ?)",
+                        (dia.isoformat(), desde, hasta, motivo))
+            reservas += con.execute(
+                "SELECT COUNT(*) FROM reservas WHERE fecha = ? AND estado = 'activa' AND hora >= ? AND hora < ?",
+                (dia.isoformat(), desde, hasta),
+            ).fetchone()[0]
+        horas_txt = ", ".join(ampm(h) for h in marcadas)
+        mensaje = f"{fecha_bonita(dia.isoformat(), hoy)}: quedaron cerradas las {horas_txt}."
     else:
         # El día completo
         con.execute("INSERT OR REPLACE INTO dias_cerrados (fecha, motivo) VALUES (?, ?)", (dia.isoformat(), motivo))
@@ -911,6 +921,18 @@ def dueno_cerrar_dia():
         mensaje += f" Ojo: ya había {reservas} reserva(s) en ese horario. Revísalas en Próximas reservas y avísales."
     flash(mensaje, "ok")
     return redirect(url_for("dueno"))
+
+
+def horas_de_atencion():
+    """Todas las horas que se pueden reservar en la semana (para elegir cuáles cerrar)."""
+    horas = set()
+    for horario in HORARIO.values():
+        if horario:
+            m = a_minutos(horario[0])
+            while m + INTERVALO_MINUTOS <= a_minutos(horario[1]):
+                horas.add(f"{m // 60:02d}:{m % 60:02d}")
+                m += INTERVALO_MINUTOS
+    return sorted(horas)
 
 
 @app.post("/dueno/abrir-horas")
