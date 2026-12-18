@@ -95,9 +95,8 @@ html.js.cargado .hero-titulo .letra { transform: none; }
 .hero-fotos figure { position: absolute; overflow: hidden; border-radius: 4px; }
 .hero-fotos figure img { width: 100%; height: 120%; object-fit: cover; }
 .hero-fotos figcaption { position: absolute; left: 10px; bottom: 10px; padding: 4px 10px; border-radius: 100px; background: var(--papel); font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.hf-1 { width: 44%; height: 100%; left: 0; bottom: 0; }
-.hf-2 { width: 30%; height: 72%; left: 48%; bottom: 0; }
-.hf-3 { width: 19%; height: 48%; right: 0; bottom: 0; }
+.hf-1 { width: 52%; height: 100%; left: 0; bottom: 0; }
+.hf-2 { width: 42%; height: 72%; right: 0; bottom: 0; }
 .sello { position: absolute; right: 21%; top: -70px; width: 132px; height: 132px; border-radius: 50%; background: var(--violeta); color: var(--papel); display: grid; place-items: center; z-index: 3; transition: transform .6s var(--curva); }
 .sello:hover { transform: scale(1.1); }
 .sello svg { position: absolute; inset: 0; width: 100%; height: 100%; animation: girar 14s linear infinite; }
@@ -303,7 +302,6 @@ html.js .pie-gigante.visible .letra { transform: none; }
   .hero-fotos { height: 340px; }
   .hf-1 { width: 58%; }
   .hf-2 { width: 38%; left: auto; right: 0; height: 64%; }
-  .hf-3 { display: none; }
   .sobre { padding: 100px 0 80px; }
   .datos-sobre { grid-template-columns: 1fr; gap: 20px; margin-top: 60px; }
   .trabajos { height: auto !important; padding: 90px 0 60px; }
