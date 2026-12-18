@@ -425,3 +425,12 @@ html:not([lang="es"]) .curso h3 { font-size: clamp(1.9rem, 3.2vw, 3rem); }
 .campo-fono { position: relative; }
 .campo-fono span { position: absolute; left: 20px; top: 50%; translate: 0 -50%; font-weight: 600; color: var(--tinta); pointer-events: none; }
 .campos .campo-fono input { padding-left: 74px; }
+
+/* ---------- Celular: animaciones más livianas para que el scroll vaya fluido ---------- */
+@media (max-width: 760px), (hover: none) {
+  .barra { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--papel); box-shadow: 0 6px 20px -12px rgba(0, 0, 0, .25); }
+  html.js .sube { transform: translateY(24px); transition: opacity .7s var(--curva), transform .8s var(--curva); transition-delay: var(--d, 0s); }
+  html.js .destapa > img { transition: clip-path 1s var(--curva), transform 1.1s var(--curva); transition-delay: var(--d, 0s); }
+  .hero-fotos figure img { top: 0; height: 100%; translate: none !important; }
+  .cinta-pista { backface-visibility: hidden; }
+}

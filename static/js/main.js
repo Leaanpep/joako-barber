@@ -16,6 +16,8 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
   const limitar = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const wsp = (t) => "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent(t);
   const esCelular = () => innerWidth <= 760;
+  // En celulares (pantalla táctil) se apagan los efectos pesados para que el scroll vaya fluido
+  const liviano = () => !mouseFino || esCelular();
 
   /* ---------- Letras separadas para animarlas ---------- */
   $$(".dividir").forEach(el => {
@@ -164,6 +166,7 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
   const declaracion = $("#declaracion");
   declaracion.innerHTML = declaracion.innerHTML.replace(/(<em>.*?<\/em>|[^\s<]+)/g, m => `<span class="palabra">${m}</span>`);
   const palabras = $$(".palabra", declaracion);
+  const opacidades = [];
 
   /* ---------- Galería horizontal ---------- */
   const trabajos = $("#trabajos"), pista = $("#pista");
@@ -220,12 +223,14 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
       cintaX -= 0.6 + Math.abs(velocidad) * 0.25;
       const mitad = cinta.scrollWidth / 2;
       if (-cintaX >= mitad) cintaX += mitad;
-      cinta.style.transform = `translate3d(${cintaX}px,0,0) skewX(${limitar(-velocidad * 0.3, -12, 12)}deg)`;
+      cinta.style.transform = liviano()
+        ? `translate3d(${cintaX.toFixed(1)}px,0,0)`
+        : `translate3d(${cintaX}px,0,0) skewX(${limitar(-velocidad * 0.3, -12, 12)}deg)`;
 
       // parallax de las fotos de portada
       // (se usa "translate" y no "transform": así no choca con la animación de entrada,
       //  que tiene una transición lenta en "transform" y hacía que la foto se moviera atrasada)
-      parallax.forEach(img => {
+      if (!liviano()) parallax.forEach(img => {
         const r = img.parentElement.getBoundingClientRect();
         if (r.bottom < 0 || r.top > vh) return;
         const max = r.height * 0.1;   // la foto es 20% más alta que su marco: se mueve hasta 10% arriba o abajo
@@ -233,12 +238,14 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
         img.style.translate = `0 ${mover.toFixed(1)}px`;
       });
 
-      // cursor
-      cur.x += (mouse.x - cur.x) * 0.18; cur.y += (mouse.y - cur.y) * 0.18;
-      cursor.style.transform = `translate3d(${cur.x}px, ${cur.y}px, 0)`;
-      const dx = mouse.x - prev.x;
-      prev.x += dx * 0.1; prev.y += (mouse.y - prev.y) * 0.1;
-      previa.style.transform = `translate3d(${prev.x - 120}px, ${prev.y - 155}px, 0) rotate(${limitar(dx * 0.08, -12, 12)}deg)`;
+      // cursor (solo con mouse; en celular no existe)
+      if (mouseFino) {
+        cur.x += (mouse.x - cur.x) * 0.18; cur.y += (mouse.y - cur.y) * 0.18;
+        cursor.style.transform = `translate3d(${cur.x}px, ${cur.y}px, 0)`;
+        const dx = mouse.x - prev.x;
+        prev.x += dx * 0.1; prev.y += (mouse.y - prev.y) * 0.1;
+        previa.style.transform = `translate3d(${prev.x - 120}px, ${prev.y - 155}px, 0) rotate(${limitar(dx * 0.08, -12, 12)}deg)`;
+      }
     }
 
     // "sobre mí" palabra por palabra
@@ -246,7 +253,10 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
     if (rd.top < vh && rd.bottom > 0) {
       const p = limitar((vh * 0.85 - rd.top) / (rd.height + vh * 0.25));
       const encendidas = p * palabras.length * 1.15;
-      palabras.forEach((w, i) => w.style.opacity = limitar(encendidas - i, 0.14, 1));
+      palabras.forEach((w, i) => {
+        const o = Math.round(limitar(encendidas - i, 0.14, 1) * 50) / 50;   // solo se toca si cambió
+        if (opacidades[i] !== o) { opacidades[i] = o; w.style.opacity = o; }
+      });
     }
 
     // galería horizontal
