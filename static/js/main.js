@@ -127,6 +127,7 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
   const barra = $("#barra");
   $("#botonMenu").addEventListener("click", () => {
     const abierto = document.body.classList.toggle("menu-abierto");
+    if (abierto) barra.classList.remove("escondida");   // la barra siempre visible con el menú abierto
     $("#botonMenu").textContent = abierto ? "Cerrar" : "Menú";
     if (lenis) abierto ? lenis.stop() : lenis.start();
   });

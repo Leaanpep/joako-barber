@@ -451,18 +451,29 @@ html:not([lang="es"]) .curso h3 { font-size: clamp(1.9rem, 3.2vw, 3rem); }
 }
 .menu-abierto .whatsapp { opacity: 0; pointer-events: none; }
 
-/* ---------- Menú en computador: misma idea, en dos columnas ---------- */
+/* ---------- Menú en computador: lista a la izquierda, tarjeta de reserva a la derecha ---------- */
+.menu-intro { display: none; }
+.marca:focus:not(:focus-visible), .menu-panel a:focus:not(:focus-visible) { outline: none; }
 @media (min-width: 1001px) {
-  .menu-panel { display: grid; grid-template-columns: 1.35fr 1fr; align-items: end; align-content: center; gap: 7vw; padding: 140px max(5vw, calc((100% - 1240px) / 2)) 64px; overflow: hidden; }
-  .menu-lista a { grid-template-columns: 64px 1fr auto; padding: 22px 4px; }
-  .menu-lista small { font-size: .8rem; }
-  .menu-lista span { font-size: clamp(2.6rem, 4.4vw, 4.2rem); }
-  .menu-lista i { font-size: 1.5rem; }
-  .menu-pie { gap: 24px; padding-bottom: 6px; }
-  .menu-cta { font-size: 1.05rem; padding: 10px 10px 10px 26px; transition: background .3s; }
+  .menu-panel { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(340px, 1fr); align-items: center; align-content: center; gap: 6vw; padding: 120px max(5vw, calc((100% - 1240px) / 2)) 56px; overflow: hidden; }
+  .menu-lista a { grid-template-columns: 56px 1fr auto; padding: 20px 6px; }
+  .menu-lista small { font-size: .78rem; }
+  .menu-lista span { font-size: clamp(2rem, 3.3vw, 3.2rem); white-space: nowrap; }
+  .menu-lista i { font-size: 1.4rem; }
+  .menu-pie { gap: 22px; padding: 34px; border-radius: 28px; background: #1c1c1c; border: 1px solid rgba(246, 245, 241, .08); }
+  .menu-intro { display: grid; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid rgba(246, 245, 241, .1); }
+  .menu-intro span { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.15rem; letter-spacing: -.01em; }
+  .menu-intro em { color: var(--violeta); font-size: 1.25rem; }
+  .menu-intro p { font-size: .98rem; color: rgba(246, 245, 241, .65); padding-bottom: 16px; }
+  .menu-cta { font-size: 1.02rem; padding: 10px 10px 10px 26px; transition: background .3s; }
   .menu-cta:hover { background: #c92a28; }
-  .menu-datos a, .menu-datos span { font-size: 1rem; }
+  .menu-datos a, .menu-datos span { font-size: .98rem; }
   .menu-redes a { transition: background .3s, color .3s; }
   .menu-redes a:hover { background: var(--papel); color: var(--tinta); }
 }
 .menu-abierto .barra { background: var(--papel); }
+/* En celular el nombre de cada opción siempre en una sola línea */
+@media (max-width: 1000px) {
+  .menu-lista a { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .menu-lista span { font-size: clamp(1.15rem, 5.8vw, 2.1rem); white-space: nowrap; }
+}
