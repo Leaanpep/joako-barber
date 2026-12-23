@@ -98,13 +98,16 @@ DIAS_BLOQUEADOS = []
 # Servicios y precios con los que PARTE la página (salen en "La carta" y en la agenda).
 # Después se cambian desde el panel del dueño, en "Servicios y precios".
 # "foto" es la imagen de static/img que aparece al pasar el mouse.
+# "duracion" = cuántas HORAS seguidas ocupa ese servicio en la agenda.
+# Los colores (Visos y Global) duran unas 4 horas, así que al reservarlos se
+# bloquean 4 horas seguidas y nadie más puede agendar en ese rango.
 SERVICIOS_INICIALES = [
-    {"categoria": "Barbería", "nombre": "Corte de pelo", "detalle": "Incluye cejas gratis", "precio": "$8.000", "foto": "corte3.jpg"},
-    {"categoria": "Barbería", "nombre": "Barba", "detalle": "Perfilado, rebaja o quitar totalmente", "precio": "$2.000", "foto": "corte4.jpg"},
-    {"categoria": "Barbería", "nombre": "Diseño", "detalle": "Líneas y diseños a navaja", "precio": "Consultar", "foto": "diseno2.jpg"},
-    {"categoria": "Color", "nombre": "Visos", "detalle": "Independiente de la cantidad que quieras", "precio": "$40.000", "foto": "corte1.jpg"},
-    {"categoria": "Color", "nombre": "Global", "detalle": "Color en todo el pelo: platinado, rubio y más", "precio": "$60.000", "foto": "corte5.jpg"},
-    {"categoria": "Color", "nombre": "Personalizado", "detalle": "Bloque de color, mitad de global, etc.", "precio": "$35.000 – $55.000", "foto": "corte6.jpg"},
+    {"categoria": "Barbería", "nombre": "Corte de pelo", "detalle": "Incluye cejas gratis", "precio": "$8.000", "foto": "corte3.jpg", "duracion": 1},
+    {"categoria": "Barbería", "nombre": "Barba", "detalle": "Perfilado, rebaja o quitar totalmente", "precio": "$2.000", "foto": "corte4.jpg", "duracion": 1},
+    {"categoria": "Barbería", "nombre": "Diseño", "detalle": "Líneas y diseños a navaja", "precio": "Consultar", "foto": "diseno2.jpg", "duracion": 1},
+    {"categoria": "Color", "nombre": "Visos", "detalle": "Independiente de la cantidad que quieras", "precio": "$40.000", "foto": "corte1.jpg", "duracion": 4},
+    {"categoria": "Color", "nombre": "Global", "detalle": "Color en todo el pelo: platinado, rubio y más", "precio": "$60.000", "foto": "corte5.jpg", "duracion": 4},
+    {"categoria": "Color", "nombre": "Personalizado", "detalle": "Bloque de color, mitad de global, etc.", "precio": "$35.000 – $55.000", "foto": "corte6.jpg", "duracion": 1},
 ]
 
 # Cursos de barbería
@@ -166,11 +169,12 @@ def crear_tablas():
             servicio  TEXT NOT NULL,
             precio    TEXT NOT NULL,
             fecha     TEXT NOT NULL,              -- año-mes-día
-            hora      TEXT NOT NULL,              -- 10:00
+            hora      TEXT NOT NULL,              -- 10:00 (hora en que empieza)
             nombre    TEXT NOT NULL,
             telefono  TEXT NOT NULL,              -- solo números, ej: 912345678
             nota      TEXT NOT NULL DEFAULT '',
             estado    TEXT NOT NULL DEFAULT 'activa',   -- activa / cancelada
+            duracion  INTEGER NOT NULL DEFAULT 1,       -- cuántas horas seguidas ocupa (color = 4)
             creada    TEXT NOT NULL
         );
         -- Una misma hora no se puede reservar dos veces
@@ -224,14 +228,15 @@ def crear_tablas():
             nombre     TEXT NOT NULL,
             detalle    TEXT NOT NULL DEFAULT '',
             precio     TEXT NOT NULL,
-            foto       TEXT NOT NULL
+            foto       TEXT NOT NULL,
+            duracion   INTEGER NOT NULL DEFAULT 1        -- horas seguidas que ocupa (color = 4)
         );
     """)
     # La primera vez se llenan con los servicios de SERVICIOS_INICIALES
     if not con.execute("SELECT 1 FROM servicios").fetchone():
         con.executemany(
-            "INSERT INTO servicios (categoria, nombre, detalle, precio, foto) VALUES (?, ?, ?, ?, ?)",
-            [(x["categoria"], x["nombre"], x["detalle"], x["precio"], x["foto"]) for x in SERVICIOS_INICIALES],
+            "INSERT INTO servicios (categoria, nombre, detalle, precio, foto, duracion) VALUES (?, ?, ?, ?, ?, ?)",
+            [(x["categoria"], x["nombre"], x["detalle"], x["precio"], x["foto"], x["duracion"]) for x in SERVICIOS_INICIALES],
         )
     con.commit()
     con.close()
@@ -273,6 +278,24 @@ def agregar_columnas_nuevas():
 
 
 agregar_columnas_nuevas()
+
+
+def agregar_duracion():
+    """Agrega la columna 'duracion' (horas que ocupa) a servicios y reservas, si falta.
+    En las bases que ya existían, deja Global y Visos en 4 horas (los demás quedan en 1)."""
+    con = sqlite3.connect(RUTA_BD)
+    cols_servicios = {fila[1] for fila in con.execute("PRAGMA table_info(servicios)")}
+    if "duracion" not in cols_servicios:
+        con.execute("ALTER TABLE servicios ADD COLUMN duracion INTEGER NOT NULL DEFAULT 1")
+        con.execute("UPDATE servicios SET duracion = 4 WHERE LOWER(nombre) IN ('global', 'visos')")
+    cols_reservas = {fila[1] for fila in con.execute("PRAGMA table_info(reservas)")}
+    if "duracion" not in cols_reservas:
+        con.execute("ALTER TABLE reservas ADD COLUMN duracion INTEGER NOT NULL DEFAULT 1")
+    con.commit()
+    con.close()
+
+
+agregar_duracion()
 
 
 # =====================================================================
@@ -343,6 +366,37 @@ def lista_servicios():
         "(SELECT MIN(id) FROM servicios AS s2 WHERE s2.categoria = servicios.categoria), id"
     ).fetchall()
     return [dict(f) for f in filas]
+
+
+def duracion_de(servicios):
+    """Cuántas horas seguidas ocupa una reserva: la mayor duración de los servicios
+    elegidos (mínimo 1). Ej: Corte (1h) + Global (4h) -> 4 horas."""
+    return max([int(s.get("duracion", 1) or 1) for s in servicios], default=1)
+
+
+def horas_desde(hora, duracion):
+    """Las horas seguidas que ocupa una reserva.
+    hora='10:00', duracion=4 -> ['10:00', '11:00', '12:00', '13:00']"""
+    m = a_minutos(hora)
+    horas = []
+    for _ in range(max(1, int(duracion or 1))):
+        horas.append(f"{m // 60:02d}:{m % 60:02d}")
+        m += INTERVALO_MINUTOS
+    return horas
+
+
+def horas_ocupadas_de(con, desde_fecha):
+    """Todas las horas ya tomadas, contando que un servicio largo ocupa varias horas seguidas.
+    { "2026-12-23": {"10:00", "11:00", "12:00", "13:00"}, ... }"""
+    filas = con.execute(
+        "SELECT fecha, hora, duracion FROM reservas WHERE estado = 'activa' AND fecha >= ?",
+        (desde_fecha,),
+    ).fetchall()
+    ocupadas = {}
+    for f in filas:
+        for h in horas_desde(f["hora"], f["duracion"]):
+            ocupadas.setdefault(f["fecha"], set()).add(h)
+    return ocupadas
 
 
 def limpiar_telefono(texto):
@@ -495,15 +549,11 @@ def error(mensaje, codigo=400):
 
 @app.get("/api/ocupadas")
 def api_ocupadas():
-    """Horas ya reservadas. Solo fecha y hora: nunca nombres ni teléfonos."""
+    """Horas ya reservadas. Solo fecha y hora: nunca nombres ni teléfonos.
+    Un servicio largo (color) ocupa varias horas seguidas: aquí ya salen todas."""
     hoy = ahora().date().isoformat()
-    filas = bd().execute(
-        "SELECT fecha, hora FROM reservas WHERE estado = 'activa' AND fecha >= ?", (hoy,)
-    ).fetchall()
-    ocupadas = {}
-    for fila in filas:
-        ocupadas.setdefault(fila["fecha"], []).append(fila["hora"])
-    return jsonify(ocupadas)
+    ocupadas = horas_ocupadas_de(bd(), hoy)
+    return jsonify({fecha: sorted(horas) for fecha, horas in ocupadas.items()})
 
 
 @app.post("/api/reservar")
@@ -533,9 +583,16 @@ def api_reservar():
     except ValueError:
         return error("Elige un día y una hora.")
 
-    # ¿La hora existe en el horario y está dentro de los días permitidos?
+    # Cuántas horas seguidas ocupa (color = 4). Se bloquean todas.
+    dur = duracion_de(elegidos)
+    bloque = horas_desde(hora, dur)
+
+    # ¿Todas las horas del bloque existen en el horario y están dentro de los días permitidos?
     hoy = ahora().date()
-    if not (hoy <= dia < hoy + timedelta(days=DIAS_PARA_AGENDAR)) or hora not in horas_del_dia(dia):
+    abiertas = set(horas_del_dia(dia))
+    if not (hoy <= dia < hoy + timedelta(days=DIAS_PARA_AGENDAR)) or any(h not in abiertas for h in bloque):
+        if dur > 1:
+            return error(f"Para ese servicio se necesitan {dur} horas seguidas libres. Elige otra hora.", 409)
         return error("Esa hora ya no está disponible. Elige otra.", 409)
 
     con = bd()
@@ -550,12 +607,17 @@ def api_reservar():
     if activas >= MAX_RESERVAS_POR_PERSONA:
         return error("Ya tienes el máximo de horas reservadas. Si necesitas otra, escríbele a Joaquín.", 429)
 
+    # ¿Alguna de las horas del bloque ya está tomada por otra reserva?
+    ocupadas_dia = horas_ocupadas_de(con, hoy.isoformat()).get(dia.isoformat(), set())
+    if any(h in ocupadas_dia for h in bloque):
+        return error("Esas horas las acaban de reservar. Elige otra.", 409)
+
     try:
         con.execute(
-            "INSERT INTO reservas (servicio, precio, fecha, hora, nombre, telefono, nota, creada, correo, token) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO reservas (servicio, precio, fecha, hora, nombre, telefono, nota, creada, correo, token, duracion) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (servicio_txt, precio_txt, dia.isoformat(), hora, nombre, telefono, nota,
-             ahora().strftime("%Y-%m-%d %H:%M"), "", secrets.token_urlsafe(16)),
+             ahora().strftime("%Y-%m-%d %H:%M"), "", secrets.token_urlsafe(16), dur),
         )
         con.commit()
     except sqlite3.IntegrityError:   # alguien la reservó justo antes
@@ -621,10 +683,11 @@ def dueno():
     atendidas = {f["reserva_id"]: peso(f["monto"])
                  for f in con.execute("SELECT reserva_id, monto FROM cortes WHERE reserva_id IS NOT NULL")}
 
-    # ----- Demanda: qué tan llenos están los próximos días -----
-    reservas_por_dia = {f["fecha"]: f["n"] for f in con.execute(
-        "SELECT fecha, COUNT(*) AS n FROM reservas WHERE estado = 'activa' AND fecha >= ? GROUP BY fecha",
-        (hoy.isoformat(),))}
+    # Horas ya tomadas (un servicio de color ocupa varias horas seguidas)
+    ocupadas_exp = horas_ocupadas_de(con, hoy.isoformat())
+
+    # ----- Demanda: qué tan llenos están los próximos días (según horas ocupadas) -----
+    reservas_por_dia = {fecha: len(horas) for fecha, horas in ocupadas_exp.items()}
     cerrados_set = dias_cerrados()
     demanda = [{"vacio": True}] * hoy.weekday()     # para que el calendario empiece en lunes
     for i in range(DIAS_PARA_AGENDAR):
@@ -650,18 +713,19 @@ def dueno():
                 "alto": round(conteo[i] / mayor * 100)} for i in range(7)]
 
     # Días y horas libres (para "Agregar reserva" del panel)
-    ocupadas = {}
-    for f in con.execute("SELECT fecha, hora FROM reservas WHERE estado = 'activa' AND fecha >= ?", (hoy.isoformat(),)):
-        ocupadas.setdefault(f["fecha"], set()).add(f["hora"])
     dias_libres = []
     for i in range(DIAS_PARA_AGENDAR):
         d = hoy + timedelta(days=i)
-        libres = [h for h in horas_del_dia(d) if h not in ocupadas.get(d.isoformat(), set())]
+        libres = [h for h in horas_del_dia(d) if h not in ocupadas_exp.get(d.isoformat(), set())]
         if libres:
             dias_libres.append({"fecha": d.isoformat(), "titulo": fecha_bonita(d.isoformat(), hoy), "horas": libres})
 
     # ----- Calendario: todas las horas de cada día y quién reservó -----
-    reserva_en = {(r["fecha"], r["hora"]): r for r in proximas}
+    # Un servicio largo (ej. Global) ocupa varias horas seguidas: se marcan todas.
+    ocupa_en = {}          # (fecha, hora) -> (reserva, es_la_hora_de_inicio)
+    for r in proximas:
+        for pos, h in enumerate(horas_desde(r["hora"], r["duracion"])):
+            ocupa_en[(r["fecha"], h)] = (r, pos == 0)
     cerradas_por_dia = horas_cerradas_de()
     calendario = []
     for i in range(DIAS_PARA_AGENDAR):
@@ -679,13 +743,17 @@ def dueno():
                 estados[f"{m // 60:02d}:{m % 60:02d}"] = "cerrada" if choca else "libre"
                 m += INTERVALO_MINUTOS
         horas = []
-        for h in sorted(set(estados) | {h for (fe, h) in reserva_en if fe == f}):
-            r = reserva_en.get((f, h))
-            horas.append({"hora": h, "reserva": r, "estado": "ocupada" if r else estados.get(h, "libre")})
+        for h in sorted(set(estados) | {h for (fe, h) in ocupa_en if fe == f}):
+            par = ocupa_en.get((f, h))
+            if par:
+                r, es_inicio = par
+                horas.append({"hora": h, "reserva": r, "continua": not es_inicio, "estado": "ocupada"})
+            else:
+                horas.append({"hora": h, "reserva": None, "continua": False, "estado": estados.get(h, "libre")})
         calendario.append({
             "fecha": f, "titulo": fecha_bonita(f, hoy), "corto": DIAS_BONITOS[d.weekday()][:3],
             "numero": d.day, "cerrado": f in cerrados_set, "horas": horas,
-            "ocupadas": sum(1 for x in horas if x["reserva"]),
+            "ocupadas": sum(1 for x in horas if x["estado"] == "ocupada"),
             "total": sum(1 for x in horas if x["estado"] != "cerrada"),
         })
 
@@ -710,6 +778,7 @@ def dueno():
         servicios=servicios,
         horas_posibles=horas_de_atencion(),
         horario=HORARIO,
+        intervalo=INTERVALO_MINUTOS,
         dias_libres=dias_libres,
         calendario=calendario,
         total_hoy=sum(1 for r in proximas if r["fecha"] == hoy.isoformat()),
@@ -799,17 +868,27 @@ def dueno_reservar():
     except ValueError:
         flash("Elige el día.", "error")
         return volver
-    if hora not in horas_del_dia(dia):
-        flash("Esa hora no está disponible. Elige otra.", "error")
+    dur = duracion_de(elegidos)
+    bloque = horas_desde(hora, dur)
+    abiertas = set(horas_del_dia(dia))
+    if any(h not in abiertas for h in bloque):
+        if dur > 1:
+            flash(f"Ese servicio ocupa {dur} horas seguidas y no hay espacio desde esa hora. Elige otra.", "error")
+        else:
+            flash("Esa hora no está disponible. Elige otra.", "error")
         return volver
     con = bd()
+    ocupadas_dia = horas_ocupadas_de(con, ahora().date().isoformat()).get(dia.isoformat(), set())
+    if any(h in ocupadas_dia for h in bloque):
+        flash("Esas horas ya están reservadas. Elige otra.", "error")
+        return volver
     try:
         con.execute(
-            "INSERT INTO reservas (servicio, precio, fecha, hora, nombre, telefono, nota, creada, correo, token) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO reservas (servicio, precio, fecha, hora, nombre, telefono, nota, creada, correo, token, duracion) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (" + ".join(s["nombre"] for s in elegidos), total_precios([s["precio"] for s in elegidos]),
              dia.isoformat(), hora, nombre, telefono, nota,
-             ahora().strftime("%Y-%m-%d %H:%M"), "", secrets.token_urlsafe(16)),
+             ahora().strftime("%Y-%m-%d %H:%M"), "", secrets.token_urlsafe(16), dur),
         )
         con.commit()
     except sqlite3.IntegrityError:
@@ -1130,9 +1209,11 @@ def dueno_guardar_servicios():
             continue        # si dejó el nombre vacío, ese servicio no se toca
         detalle = request.form.get(f"detalle_{s['id']}", "").strip()[:80]
         precio = precio_ordenado(request.form.get(f"precio_{s['id']}"))
-        if (nombre, detalle, precio) != (s["nombre"], s["detalle"], s["precio"]):
-            con.execute("UPDATE servicios SET nombre = ?, detalle = ?, precio = ? WHERE id = ?",
-                        (nombre, detalle, precio, s["id"]))
+        dur_txt = request.form.get(f"duracion_{s['id']}", "").strip()
+        dur = int(dur_txt) if dur_txt.isdigit() and 1 <= int(dur_txt) <= 8 else s["duracion"]
+        if (nombre, detalle, precio, dur) != (s["nombre"], s["detalle"], s["precio"], s["duracion"]):
+            con.execute("UPDATE servicios SET nombre = ?, detalle = ?, precio = ?, duracion = ? WHERE id = ?",
+                        (nombre, detalle, precio, dur, s["id"]))
             cambiados += 1
     con.commit()
     flash(f"Precios guardados ({cambiados} servicio(s) cambiado(s))." if cambiados else "No había cambios que guardar.", "ok")
@@ -1147,11 +1228,13 @@ def dueno_agregar_servicio():
     if categoria not in CATEGORIAS or not nombre:
         flash("Escribe el nombre del servicio.", "error")
         return redirect(url_for("dueno") + "#servicios")
+    dur_txt = request.form.get("duracion", "").strip()
+    dur = int(dur_txt) if dur_txt.isdigit() and 1 <= int(dur_txt) <= 8 else 1
     con = bd()
     con.execute(
-        "INSERT INTO servicios (categoria, nombre, detalle, precio, foto) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO servicios (categoria, nombre, detalle, precio, foto, duracion) VALUES (?, ?, ?, ?, ?, ?)",
         (categoria, nombre, request.form.get("detalle", "").strip()[:80],
-         precio_ordenado(request.form.get("precio")), FOTO_POR_CATEGORIA[categoria]),
+         precio_ordenado(request.form.get("precio")), FOTO_POR_CATEGORIA[categoria], dur),
     )
     con.commit()
     flash(f"Servicio agregado: {nombre}.", "ok")

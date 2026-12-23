@@ -354,7 +354,22 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
     }
     return lista;
   };
-  const horasLibres = d => horasDelDia(d).filter(h => !estaOcupada(d, h));
+  // Cuántas horas seguidas ocupa lo elegido (color = 4). Si no hay nada elegido, 1.
+  const duracionElegida = () => Math.max(1, ...elegidos().map(s => Number(s.duracion) || 1));
+  // Las horas seguidas que necesitaría una reserva que empieza en "h": ['10:00','11:00',...]
+  const horasDesde = (h, dur) => {
+    const r = []; let m = aMin(h);
+    for (let k = 0; k < dur; k++) { r.push(aHora(m)); m += CONFIG.intervaloMinutos; }
+    return r;
+  };
+  // ¿Cabe un servicio de "dur" horas empezando en "h"? Todas sus horas deben estar
+  // abiertas ese día y ninguna reservada.
+  const cabe = (d, h, dur) => {
+    const abiertas = new Set(horasDelDia(d));
+    return horasDesde(h, dur).every(x => abiertas.has(x) && !estaOcupada(d, x));
+  };
+  // Horas en las que SÍ se puede empezar a reservar, según lo que eligió el cliente.
+  const horasLibres = d => horasDelDia(d).filter(h => cabe(d, h, duracionElegida()));
 
   const lineaTicket = (id, valor, html) => {
     const l = $(id), s = l.lastElementChild;
@@ -378,7 +393,13 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
     const nombres = elegidos().map(s => s.nombre);
     lineaTicket("#tlServicio", nombres.join(" + ") || "—", nombres.length ? nombres.map(n => `<span>${n}</span>`).join(" + ") : "");
     lineaTicket("#tlDia", estado.fecha ? fechaLarga(estado.fecha) : "—");
-    lineaTicket("#tlHora", estado.hora ? ampm(estado.hora) : "—");
+    const dur = duracionElegida();
+    let horaTxt = "—";
+    if (estado.hora) {
+      horaTxt = ampm(estado.hora);
+      if (dur > 1) horaTxt += " a " + ampm(aHora(aMin(estado.hora) + dur * CONFIG.intervaloMinutos));
+    }
+    lineaTicket("#tlHora", horaTxt);
     lineaTicket("#tlCliente", $("#fNombre").value.trim() || "—");
     $("#tTotal").innerHTML = total();
     const f = faltantes();
@@ -386,7 +407,7 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
     avisar(f.length ? "Falta: " + f.join(", ") + "." : "Todo listo. Toca el botón para reservar.");
   };
 
-  $("#qServicios").innerHTML = CONFIG.servicios.map((s, i) => `<button class="chip" data-i="${i}">${s.nombre}<small>${s.precio}</small></button>`).join("");
+  $("#qServicios").innerHTML = CONFIG.servicios.map((s, i) => `<button class="chip" data-i="${i}">${s.nombre}<small>${s.precio}${Number(s.duracion) > 1 ? " · " + s.duracion + " h" : ""}</small></button>`).join("");
   $("#qServicios").insertAdjacentHTML("beforebegin", `<p class="puedes-varios">Puedes elegir más de uno.</p>`);
   // Al tocar un servicio se marca o se desmarca. Desde "La carta" solo se agrega.
   function elegirServicio(i, desplazar = true) {
@@ -397,7 +418,9 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
     else if (!ya) estado.servicios = [...estado.servicios, i].sort((a, b) => a - b);
     $$("#qServicios .chip").forEach(c => c.classList.toggle("elegido", estado.servicios.includes(+c.dataset.i)));
     const primeraVez = bloque(2).classList.contains("bloqueado");
-    abrir(2); if (primeraVez) pintarDias();
+    abrir(2);
+    pintarDias();                         // la duración pudo cambiar (color = 4h): repinta los días
+    if (estado.fecha) pintarHoras();      // y las horas del día elegido
     actualizarTicket();
     if (desplazar && primeraVez) irABloque(2);
     if (primeraVez) cargarOcupadas().then(() => { pintarDias(); if (estado.fecha) pintarHoras(); });
@@ -426,19 +449,25 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
   }
   function pintarHoras() {
     if (!estado.fecha) return;
-    const caja = $("#qHoras"), horas = horasDelDia(estado.fecha);
-    // si la hora elegida la tomó otra persona, se quita
-    if (estado.hora && estaOcupada(estado.fecha, estado.hora)) { estado.hora = null; actualizarTicket(); }
-    caja.innerHTML = horasLibres(estado.fecha).length ? "" : `<p class="vacio">No quedan horas este día. Elige otro.</p>`;
-    if (!horasLibres(estado.fecha).length) return;
+    const caja = $("#qHoras"), horas = horasDelDia(estado.fecha), dur = duracionElegida();
+    // si la hora elegida ya no cabe (la tomó otra persona o cambió la duración), se quita
+    if (estado.hora && !cabe(estado.fecha, estado.hora, dur)) { estado.hora = null; actualizarTicket(); }
+    const hayInicios = horas.some(h => cabe(estado.fecha, h, dur));
+    caja.innerHTML = hayInicios ? ""
+      : `<p class="vacio">No quedan ${dur > 1 ? dur + " horas seguidas" : "horas"} este día. Elige otro.</p>`;
+    if (!hayInicios) return;
     horas.forEach(h => {
       const b = document.createElement("button");
       if (estaOcupada(estado.fecha, h)) {
         b.className = "chip ocupada"; b.disabled = true;
         b.innerHTML = `${ampm(h)}<small>Reservada</small>`;
+      } else if (!cabe(estado.fecha, h, dur)) {
+        // la hora está libre, pero no alcanzan las horas seguidas que necesita el servicio
+        b.className = "chip ocupada"; b.disabled = true;
+        b.innerHTML = `${ampm(h)}<small>No alcanza</small>`;
       } else {
         b.className = "chip" + (estado.hora === h ? " elegido" : "");
-        b.textContent = ampm(h);
+        b.innerHTML = dur > 1 ? `${ampm(h)}<small>${dur} h</small>` : ampm(h);
         b.addEventListener("click", () => {
           if (estado.reservada) return;
           estado.hora = h;

@@ -166,7 +166,7 @@
             <div class="cal-fila {{ x.estado }}">
               <span class="cal-hora">{{ x.hora | ampm }}</span>
               {% if x.reserva %}
-                <span class="cal-quien"><b>{{ x.reserva.nombre }}</b><small>{{ x.reserva.servicio }}</small></span>
+                <span class="cal-quien"><b>{{ x.reserva.nombre }}{% if x.continua %} <small class="sigue">(sigue)</small>{% endif %}</b><small>{{ x.reserva.servicio }}</small></span>
               {% elif x.estado == 'cerrada' %}
                 <span class="cal-quien">Cerrado</span>
               {% else %}
@@ -194,7 +194,7 @@
             <span class="etiqueta-campo">Servicio</span>
             <div class="servicios-check">
               {% for s in servicios %}
-                <label><input type="checkbox" name="servicio" value="{{ s.id }}"><span>{{ s.nombre }}</span></label>
+                <label><input type="checkbox" name="servicio" value="{{ s.id }}" data-duracion="{{ s.duracion }}"><span>{{ s.nombre }}{% if s.duracion > 1 %} · {{ s.duracion }} h{% endif %}</span></label>
               {% endfor %}
             </div>
           </div>
@@ -207,7 +207,7 @@
           <label class="ancho">Nota (opcional)<input name="nota" maxlength="200" placeholder="ej. reservó por Instagram"></label>
           <button class="btn rojo ancho">Guardar reserva</button>
         </form>
-        <div id="horasLibres" data-horas='{{ dias_libres | tojson }}' hidden></div>
+        <div id="horasLibres" data-horas='{{ dias_libres | tojson }}' data-intervalo="{{ intervalo }}" hidden></div>
         {% else %}
         <p class="vacio">No quedan horas libres en los próximos días.</p>
         {% endif %}
@@ -347,6 +347,7 @@
             <label>Servicio<input name="nombre_{{ s.id }}" value="{{ s.nombre }}" maxlength="40" required></label>
             <label>Detalle<input name="detalle_{{ s.id }}" value="{{ s.detalle }}" maxlength="80"></label>
             <label>Precio<input name="precio_{{ s.id }}" value="{{ '' if s.precio == 'Consultar' else s.precio }}" placeholder="Consultar" inputmode="numeric"></label>
+            <label class="dura" title="Cuántas horas seguidas ocupa en la agenda">Horas<input name="duracion_{{ s.id }}" value="{{ s.duracion }}" type="number" min="1" max="8" inputmode="numeric"></label>
             <button type="button" class="btn borde chico" data-borrar="{{ url_for('dueno_borrar_servicio', id_servicio=s.id) }}"
                     data-nombre="{{ s.nombre }}">Borrar</button>
           </article>
@@ -366,6 +367,7 @@
         <label>Servicio<input name="nombre" placeholder="ej. Cejas" maxlength="40" required></label>
         <label>Detalle<input name="detalle" placeholder="ej. Perfilado a navaja" maxlength="80"></label>
         <label>Precio<input name="precio" placeholder="ej. 2000" inputmode="numeric"></label>
+        <label class="dura" title="Cuántas horas seguidas ocupa en la agenda">Horas<input name="duracion" type="number" min="1" max="8" value="1" inputmode="numeric"></label>
         <button class="btn rojo chico">Agregar</button>
       </form>
     </section>
@@ -468,17 +470,41 @@
   // Los mensajes ("Reserva cancelada", etc.) aparecen flotando arriba y se van solos
   document.querySelectorAll("#avisos .aviso").forEach(a => setTimeout(() => a.classList.add("chao"), 4500));
 
-  // "Agregar reserva": al elegir el día, se muestran solo sus horas libres
+  // "Agregar reserva": al elegir el día y los servicios, se muestran solo las horas
+  // donde cabe el servicio (los colores ocupan 4 horas seguidas).
   (function () {
     const datos = document.getElementById("horasLibres");
     if (!datos) return;
     const dias = JSON.parse(datos.dataset.horas);
+    const INTERVALO = Number(datos.dataset.intervalo) || 60;
+    const form = datos.closest("form") || document.querySelector(".nueva-reserva");
     const dia = document.getElementById("nrDia"), hora = document.getElementById("nrHora");
+    const aMin = h => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+    const aHora = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+    const servicios = () => Array.from(form.querySelectorAll("[name=servicio]"));
+    const duracion = () => Math.max(1, ...servicios().filter(c => c.checked).map(c => Number(c.dataset.duracion) || 1));
+    // ¿Caben "dur" horas seguidas empezando en "h", usando solo las horas libres de ese día?
+    const cabe = (h, dur, libres) => {
+      let m = aMin(h);
+      for (let k = 0; k < dur; k++) { if (!libres.has(aHora(m))) return false; m += INTERVALO; }
+      return true;
+    };
     function llenarHoras() {
       const elegido = dias.find(d => d.fecha === dia.value);
-      hora.innerHTML = (elegido ? elegido.horas : []).map(h => `<option value="${h}">${ampm(h)}</option>`).join("");
+      const libres = new Set(elegido ? elegido.horas : []);
+      const dur = duracion();
+      const inicios = (elegido ? elegido.horas : []).filter(h => cabe(h, dur, libres));
+      if (inicios.length) {
+        hora.innerHTML = inicios.map(h =>
+          `<option value="${h}">${ampm(h)}${dur > 1 ? " (" + dur + " h)" : ""}</option>`).join("");
+        hora.disabled = false;
+      } else {
+        hora.innerHTML = `<option value="">No hay ${dur > 1 ? dur + " horas seguidas" : "horas"} libres este día</option>`;
+        hora.disabled = true;
+      }
     }
     dia.addEventListener("change", llenarHoras);
+    servicios().forEach(c => c.addEventListener("change", llenarHoras));
     llenarHoras();
   })();
 
