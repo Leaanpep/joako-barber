@@ -563,4 +563,50 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
   });
   cargarOcupadas();
   actualizarTicket();
+
+  /* ---------- Mi hora: el cliente revisa si ya tiene una hora agendada ---------- */
+  const mhCaja = $("#mhResultado"), mhBoton = $("#mhBuscar");
+  const mhMensaje = (texto, link) => {
+    mhCaja.innerHTML = `<p class="mi-hora-aviso"></p>`;
+    mhCaja.firstChild.textContent = texto;
+    if (!link) return;
+    const a = document.createElement("a");
+    a.className = "mi-hora-link"; a.target = "_blank"; a.textContent = "Preguntarle a Joaquín por WhatsApp →";
+    a.href = wsp("Hola Joaquín, ¿tengo una hora agendada?");
+    mhCaja.appendChild(a);
+  };
+  $("#mhFono").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, ""); });
+  $("#formMiHora").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (mhBoton.disabled) return;
+    const nombre = $("#mhNombre").value.trim(), apellido = $("#mhApellido").value.trim(), telefono = $("#mhFono").value;
+    if (nombre.length < 2 || apellido.length < 2) { mhMensaje("Escribe tu nombre y tu apellido."); return; }
+    if (telefono.length !== 4) { mhMensaje("Escribe los últimos 4 números de tu teléfono."); return; }
+    mhBoton.disabled = true; mhBoton.textContent = "Buscando...";
+    try {
+      const r = await fetch(CONFIG.api.miHora, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre, apellido, telefono })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) mhMensaje(d.mensaje || "No se pudo buscar. Intenta de nuevo.");
+      else if (!d.horas.length) mhMensaje("No encontramos una hora con esos datos. Revisa que estén como los pusiste al reservar.", true);
+      else {
+        mhCaja.innerHTML = `<p class="mi-hora-aviso">Sí, tienes hora agendada:</p>` + d.horas.map(() =>
+          `<article class="mi-hora-tarjeta"><b></b><strong></strong><span></span></article>`).join("");
+        $$(".mi-hora-tarjeta", mhCaja).forEach((t, i) => {
+          const h = d.horas[i], [a, m, dia] = h.fecha.split("-").map(Number);
+          $("b", t).textContent = fechaLarga(new Date(a, m - 1, dia));
+          $("strong", t).textContent = ampm(h.hora) + (aMin(h.fin) - aMin(h.hora) > CONFIG.intervaloMinutos ? " – " + ampm(h.fin) : "");
+          h.servicio.split(" + ").forEach((s, k) => {
+            if (k) $("span", t).append(" + ");
+            const x = document.createElement("span"); x.textContent = s; $("span", t).append(x);
+          });
+        });
+      }
+    } catch (err) {
+      mhMensaje("No se pudo conectar. Revisa tu internet e intenta de nuevo.");
+    }
+    mhBoton.disabled = false; mhBoton.textContent = "Buscar mi hora";
+  });
 })();

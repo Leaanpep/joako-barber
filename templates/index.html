@@ -36,6 +36,7 @@
     <nav class="barra-links">
       <a href="#trabajos" data-nombre="Trabajos">Trabajos</a>
       <a href="#carta" data-nombre="Precios">Precios</a>
+      <a href="#mi-hora" data-nombre="Mi hora">Mi hora</a>
       <a href="#contacto" data-nombre="Contacto">Contacto</a>
     </nav>
     <a href="#agenda" class="barra-cta" data-nombre="Agenda"><i></i>Agendar hora</a>
@@ -46,9 +47,10 @@
       <a href="#trabajos" data-nombre="Trabajos" style="--i:0"><small>01</small><span>Trabajos</span><i>→</i></a>
       <a href="#carta" data-nombre="Precios" style="--i:1"><small>02</small><span>Precios</span><i>→</i></a>
       <a href="#agenda" data-nombre="Agenda" style="--i:2"><small>03</small><span>Agendar hora</span><i>→</i></a>
-      <a href="#contacto" data-nombre="Contacto" style="--i:3"><small>04</small><span>Contacto</span><i>→</i></a>
+      <a href="#mi-hora" data-nombre="Mi hora" style="--i:3"><small>04</small><span>Mi hora</span><i>→</i></a>
+      <a href="#contacto" data-nombre="Contacto" style="--i:4"><small>05</small><span>Contacto</span><i>→</i></a>
     </nav>
-    <div class="menu-pie" style="--i:4">
+    <div class="menu-pie" style="--i:5">
       <div class="menu-intro">
         <span>Joako <em>barber</em> · Curicó</span>
         <p>Reserva tu hora online en menos de un minuto.</p>
@@ -146,6 +148,7 @@
     <div class="envoltura">
       <div class="capitulo sube"><b>04</b>Agenda</div>
       <h2 class="titulo sube">Reserva en <em>un minuto</em></h2>
+      <p class="ya-agende sube">¿No te acuerdas si ya agendaste? <a href="#mi-hora" data-nombre="Mi hora">Revisa tu hora →</a></p>
       <div class="agenda-grid">
         <div>
           <div class="bloque" data-bloque="1">
@@ -163,7 +166,7 @@
           <div class="bloque bloqueado" data-bloque="4">
             <div class="bloque-cabeza"><span>04</span><h3>¿A nombre de quién?</h3></div>
             <div class="campos">
-              <input id="fNombre" type="text" placeholder="Tu nombre" autocomplete="name" aria-label="Nombre">
+              <input id="fNombre" type="text" placeholder="Tu nombre y apellido" autocomplete="name" aria-label="Nombre y apellido">
               <div class="campo-fono"><span>+56 9</span><input id="fFono" type="tel" inputmode="numeric" maxlength="9" placeholder="1234 5678" autocomplete="tel-national" aria-label="Teléfono"></div>
               <textarea class="ancho" id="fNota" rows="2" placeholder="Comentario (opcional): ej. mid fade con diseño" aria-label="Comentario"></textarea>
             </div>
@@ -199,10 +202,32 @@
     </div>
   </section>
 
+  <!-- ==================== MI HORA (el cliente revisa si ya agendó) ==================== -->
+  <section class="mi-hora" id="mi-hora">
+    <div class="envoltura">
+      <div class="capitulo sube"><b>05</b>Mi hora</div>
+      <div class="mi-hora-grid">
+        <div>
+          <h2 class="titulo sube">¿Ya tienes <em>hora?</em></h2>
+          <p class="mi-hora-texto sube">Si se te olvidó cuándo te toca, búscala aquí con tu nombre y apellido.</p>
+        </div>
+        <div>
+          <form class="campos" id="formMiHora" novalidate>
+            <label>Nombre<input id="mhNombre" type="text" maxlength="60" autocomplete="given-name"></label>
+            <label>Apellido<input id="mhApellido" type="text" maxlength="60" autocomplete="family-name"></label>
+            <label class="ancho">Últimos 4 números de tu teléfono<input id="mhFono" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+            <button class="mi-hora-btn ancho" id="mhBuscar">Buscar mi hora</button>
+          </form>
+          <div id="mhResultado" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ==================== CONTACTO ==================== -->
   <section class="contacto" id="contacto">
     <div class="envoltura">
-      <div class="capitulo sube"><b>05</b>Contacto</div>
+      <div class="capitulo sube"><b>06</b>Contacto</div>
       <h2 class="titulo sube">Pasa por <em>la silla</em></h2>
       <div class="contacto-grid">
         <div>

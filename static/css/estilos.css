@@ -478,3 +478,27 @@ html:not([lang="es"]) .curso h3 { font-size: clamp(1.9rem, 3.2vw, 3rem); }
   .menu-lista a { grid-template-columns: 32px minmax(0, 1fr) auto; }
   .menu-lista span { font-size: clamp(1.15rem, 5.8vw, 2.1rem); white-space: nowrap; }
 }
+
+/* ---------- MI HORA (el cliente revisa si ya agendó) ---------- */
+.ya-agende { margin-top: 22px; color: var(--gris); }
+.ya-agende a, .mi-hora-link { font-weight: 700; color: var(--violeta); border-bottom: 1px solid currentColor; }
+.ya-agende a:hover, .mi-hora-link:hover { color: var(--tinta); }
+.mi-hora { padding: 120px 0 0; }
+.mi-hora-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: start; }
+.mi-hora .titulo { font-size: clamp(2.6rem, 5.4vw, 4.8rem); }
+.mi-hora-texto { max-width: 400px; margin-top: 22px; color: var(--gris); }
+.mi-hora label { display: grid; gap: 8px; font-size: .85rem; font-weight: 700; }
+.mi-hora .campos input { background: var(--papel); font-size: 1rem; font-weight: 400; }
+.mi-hora-btn { padding: 17px; border-radius: 100px; background: var(--violeta); color: var(--papel); font-weight: 700; transition: background .3s, opacity .3s; }
+.mi-hora-btn:hover { background: var(--tinta); }
+.mi-hora-btn:disabled { opacity: .5; }
+.mi-hora-aviso { margin-top: 22px; font-weight: 600; }
+.mi-hora-link { display: inline-block; margin-top: 10px; }
+.mi-hora-tarjeta { display: grid; gap: 6px; margin-top: 14px; padding: 24px 26px; border-radius: 20px; background: var(--tinta); color: var(--papel); }
+.mi-hora-tarjeta b { font-weight: 600; }
+.mi-hora-tarjeta strong { font-family: 'Syne', sans-serif; font-weight: 800; font-size: clamp(1.5rem, 3vw, 2.2rem); line-height: 1.1; }
+.mi-hora-tarjeta > span { color: var(--lila); }
+@media (max-width: 1000px) {
+  .mi-hora { padding-top: 90px; }
+  .mi-hora-grid { grid-template-columns: 1fr; gap: 34px; }
+}

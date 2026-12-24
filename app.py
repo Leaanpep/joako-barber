@@ -17,6 +17,7 @@ import re
 import secrets
 import sqlite3
 import time
+import unicodedata
 from datetime import date, datetime, timedelta
 from functools import wraps
 from urllib.parse import quote
@@ -68,6 +69,9 @@ DUENO_CLAVE = os.environ.get("CLAVE_DUENO") or getattr(secretos, "CLAVE_DUENO", 
 # después de MAX_INTENTOS errores seguidos, se bloquea el ingreso por MINUTOS_BLOQUEO minutos
 MAX_INTENTOS = 5
 MINUTOS_BLOQUEO = 15
+
+# "Mi hora" (el cliente revisa si ya tiene hora): búsquedas fallidas permitidas cada MINUTOS_BLOQUEO minutos
+MAX_CONSULTAS = 10
 
 # Frase secreta para las sesiones (también viene de secretos.py)
 app.secret_key = os.environ.get("SECRET_KEY") or getattr(secretos, "SECRET_KEY", "") or secrets.token_hex(32)
@@ -193,6 +197,13 @@ def crear_tablas():
             ip        TEXT PRIMARY KEY,
             fallidos  INTEGER NOT NULL,
             ultimo    REAL NOT NULL
+        );
+
+        -- Búsquedas fallidas en "Mi hora" (por dirección IP), para que nadie pruebe números al azar
+        CREATE TABLE IF NOT EXISTS intentos_consulta (
+            ip        TEXT PRIMARY KEY,
+            fallidos  INTEGER NOT NULL,
+            desde     REAL NOT NULL
         );
 
         -- Días que el dueño cierra desde el panel (no se atiende)
@@ -490,7 +501,8 @@ def inicio():
         "diasBloqueados": sorted(dias_cerrados()),
         "horasCerradas": horas_cerradas_de(),
         "servicios": servicios,
-        "api": {"ocupadas": url_for("api_ocupadas"), "reservar": url_for("api_reservar")},
+        "api": {"ocupadas": url_for("api_ocupadas"), "reservar": url_for("api_reservar"),
+                "miHora": url_for("api_mi_hora")},
     }
     return render_template(
         "index.html",
@@ -623,6 +635,68 @@ def api_reservar():
     except sqlite3.IntegrityError:   # alguien la reservó justo antes
         return error("Esa hora la acaban de reservar. Elige otra.", 409)
     return jsonify(ok=True)
+
+
+def palabras(texto):
+    """'José  Pérez' -> ['jose', 'perez'] (sin tildes ni mayúsculas, para comparar nombres)"""
+    sin_tildes = unicodedata.normalize("NFD", (texto or "").lower())
+    sin_tildes = "".join(c for c in sin_tildes if not unicodedata.combining(c))
+    return re.findall(r"[a-z0-9]+", sin_tildes)
+
+
+def mismo_nombre(buscado, guardado):
+    """¿Es la misma persona? Muchos reservan solo con su primer nombre, así que 'Juan Pérez'
+    también encuentra una reserva guardada como 'Juan' o 'Juan P.'"""
+    a, b = palabras(buscado), palabras(guardado)
+    if not a or not b:
+        return False
+    corto, largo = (a, b) if len(a) <= len(b) else (b, a)
+    return all(any(x.startswith(y) or y.startswith(x) for y in largo) for x in corto)
+
+
+@app.post("/api/mi-hora")
+def api_mi_hora():
+    """El cliente revisa si ya tiene una hora agendada.
+    Además del nombre se piden los últimos 4 números de su teléfono: así nadie puede
+    averiguar la hora de otra persona solo sabiendo cómo se llama."""
+    datos = request.get_json(silent=True) or {}
+    nombre = str(datos.get("nombre", "")).strip()[:60]
+    apellido = str(datos.get("apellido", "")).strip()[:60]
+    ultimos = re.sub(r"\D", "", str(datos.get("telefono", "")))
+    if len("".join(palabras(nombre))) < 2 or len("".join(palabras(apellido))) < 2:
+        return error("Escribe tu nombre y tu apellido.")
+    if len(ultimos) != 4:
+        return error("Escribe los últimos 4 números de tu teléfono.")
+
+    con = bd()
+    # PythonAnywhere entrega la dirección real del visitante en X-Real-IP
+    ip = request.headers.get("X-Real-IP") or request.remote_addr or "desconocida"
+    ahora_seg = time.time()
+    con.execute("DELETE FROM intentos_consulta WHERE desde < ?", (ahora_seg - MINUTOS_BLOQUEO * 60,))
+    con.commit()
+    fila = con.execute("SELECT fallidos FROM intentos_consulta WHERE ip = ?", (ip,)).fetchone()
+    if fila and fila["fallidos"] >= MAX_CONSULTAS:
+        return error("Buscaste muchas veces. Espera unos minutos e intenta de nuevo.", 429)
+
+    ahora_cl = ahora()
+    hoy, minuto = ahora_cl.date().isoformat(), ahora_cl.hour * 60 + ahora_cl.minute
+    horas = []
+    for r in con.execute(
+        "SELECT servicio, fecha, hora, nombre, duracion FROM reservas "
+        "WHERE estado = 'activa' AND fecha >= ? AND substr(telefono, -4) = ? ORDER BY fecha, hora",
+        (hoy, ultimos),
+    ):
+        fin = a_minutos(r["hora"]) + max(1, r["duracion"] or 1) * INTERVALO_MINUTOS
+        if not mismo_nombre(f"{nombre} {apellido}", r["nombre"]) or (r["fecha"] == hoy and fin <= minuto):
+            continue
+        horas.append({"servicio": r["servicio"], "fecha": r["fecha"], "hora": r["hora"],
+                      "fin": f"{fin // 60:02d}:{fin % 60:02d}"})
+
+    if not horas:
+        con.execute("INSERT INTO intentos_consulta (ip, fallidos, desde) VALUES (?, 1, ?) "
+                    "ON CONFLICT(ip) DO UPDATE SET fallidos = fallidos + 1", (ip, ahora_seg))
+        con.commit()
+    return jsonify(ok=True, horas=horas)
 
 
 # =====================================================================
