@@ -71,6 +71,12 @@
       "Tu nombre": "Your name", "Tu teléfono": "Your phone", "Comentario (opcional): ej. mid fade con diseño": "Comment (optional): e.g. mid fade with a design",
       "_titulo": "Joako Barber | Barber & colourist in Curicó",
       "_sobre": "I'm joakobarber, I'm 17 and I've spent about 3 years in the world of barbering, a *passion* that started as an interest and over time became something much bigger: my project, my motivation and an important part of who I am.",
+      "No alcanza": "Not enough time", "Esas horas las acaban de reservar. Elige otra.": "Someone just booked those times. Please pick another.",
+      "_horas": {
+        inicio: d => `This service takes ${d} hours. Tap your start time and all ${d} get selected.`,
+        listo: d => `All ${d} hours are selected. To change them, tap another time.`,
+        sin: d => `There aren't ${d} hours in a row left on this day. Pick another one.`
+      },
       "_falta": "Missing: ", "_faltan": { "servicio": "service", "día": "day", "hora": "time", "nombre": "name", "teléfono": "phone", "correo": "email" },
       "_dias": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
       "_meses": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
@@ -139,6 +145,12 @@
       "Tu nombre": "D'ainm", "Tu teléfono": "D'uimhir fóin", "Comentario (opcional): ej. mid fade con diseño": "Nóta (roghnach): m.sh. mid fade le dearadh",
       "_titulo": "Joako Barber | Bearbóir agus dathadóir i gCuricó",
       "_sobre": "Is mise joakobarber, tá mé 17 bliana d'aois agus táim thart ar 3 bliana i saol na bearbóireachta, *paisean* a thosaigh mar spéis agus a d'fhás le himeacht ama ina rud i bhfad níos mó: mo thionscadal, mo spreagadh agus cuid thábhachtach de cé mé féin.",
+      "No alcanza": "Níl dóthain ama", "Esas horas las acaban de reservar. Elige otra.": "Tá na hamanna sin díreach curtha in áirithe. Roghnaigh am eile.",
+      "_horas": {
+        inicio: d => `Maireann an tseirbhís seo ${d} uair an chloig. Tapáil an t-am tosaithe agus roghnófar na ${d} uair.`,
+        listo: d => `Tá na ${d} uair roghnaithe. Chun iad a athrú, tapáil am eile.`,
+        sin: d => `Níl ${d} uair as a chéile fágtha an lá seo. Roghnaigh lá eile.`
+      },
       "_falta": "Ar iarraidh: ", "_faltan": { "servicio": "seirbhís", "día": "lá", "hora": "am", "nombre": "ainm", "teléfono": "fón", "correo": "ríomhphost" },
       "_dias": ["Dé Domhnaigh", "Dé Luain", "Dé Máirt", "Dé Céadaoin", "Déardaoin", "Dé hAoine", "Dé Sathairn"],
       "_meses": ["Eanáir", "Feabhra", "Márta", "Aibreán", "Bealtaine", "Meitheamh", "Iúil", "Lúnasa", "Meán Fómhair", "Deireadh Fómhair", "Samhain", "Nollaig"],
@@ -162,6 +174,10 @@
     if (m) return d._fecha(d._dias[DIAS_ES.indexOf(m[1])], m[2], d._meses[MESES_ES.indexOf(m[3])]);
     m = es.match(/^Falta: (.+)\.$/);
     if (m) return d._falta + m[1].split(", ").map(x => d._faltan[x] || x).join(", ") + ".";
+    // Mensajes de los servicios de varias horas (color)
+    if ((m = es.match(/^Este servicio dura (\d+) horas\./))) return d._horas.inicio(m[1]);
+    if ((m = es.match(/^Quedaron marcadas las (\d+) horas\./))) return d._horas.listo(m[1]);
+    if ((m = es.match(/^No quedan (\d+) horas seguidas/))) return d._horas.sin(m[1]);
     return null;
   }
   function traducirNodo(nodo) {

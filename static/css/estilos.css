@@ -428,6 +428,7 @@ html:not([lang="es"]) .curso h3 { font-size: clamp(1.9rem, 3.2vw, 3rem); }
 
 /* ---------- Varios servicios a la vez ---------- */
 .puedes-varios { font-size: .85rem; color: var(--gris); margin: -12px 0 14px; }
+#qHorasAviso { font-size: .95rem; font-weight: 600; color: var(--tinta); }
 .chip.elegido::before { content: "✓ "; }
 .t-total small { font-family: 'Manrope', sans-serif; font-size: .7rem; font-weight: 600; color: var(--gris); }
 .t-linea span:last-child span { color: inherit; }

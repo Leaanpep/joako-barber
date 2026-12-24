@@ -442,39 +442,58 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
         estado.fecha = d; estado.hora = null;
         $$(".dia", caja).forEach(x => x.classList.remove("elegido")); b.classList.add("elegido");
         abrir(3); pintarHoras(); actualizarTicket(); irABloque(3);
-        cargarOcupadas().then(pintarHoras);
+        cargarOcupadas().then(() => pintarHoras());
       });
       caja.appendChild(b);
     }
   }
+  // Al tocar una hora se marcan solas las que siguen hasta completar lo que dura el servicio.
+  // Ej: Global o Visos (4 horas): toca 10 AM y quedan marcadas 10, 11, 12 y 1.
+  // En los servicios de 1 hora se marca solo la que se toca.
+  $("#qHoras").insertAdjacentHTML("beforebegin", `<p class="puedes-varios" id="qHorasAviso" aria-live="polite" hidden></p>`);
+
+  function tocarHora(h) {
+    if (estado.reservada || !cabe(estado.fecha, h, duracionElegida())) return;
+    estado.hora = h;                      // la hora en que empieza
+    pintarHoras();
+    const boton = $(`#qHoras [data-hora="${h}"]`);
+    if (boton) boton.focus({ preventScroll: true });
+    abrir(4); actualizarTicket();
+    if (duracionElegida() > 1) {          // deja ver un momento las horas que se marcaron
+      setTimeout(() => { if (estado.hora === h) irABloque(4); }, 1400);
+    } else {
+      irABloque(4);
+      setTimeout(() => $("#fNombre").focus({ preventScroll: true }), 900);
+    }
+  }
+
   function pintarHoras() {
     if (!estado.fecha) return;
-    const caja = $("#qHoras"), horas = horasDelDia(estado.fecha), dur = duracionElegida();
+    const caja = $("#qHoras"), guia = $("#qHorasAviso"), horas = horasDelDia(estado.fecha), dur = duracionElegida();
     // si la hora elegida ya no cabe (la tomó otra persona o cambió la duración), se quita
     if (estado.hora && !cabe(estado.fecha, estado.hora, dur)) { estado.hora = null; actualizarTicket(); }
+    if (!estado.hora) bloque(4).classList.add("bloqueado");
+    const marcadas = estado.hora ? horasDesde(estado.hora, dur) : [];
     const hayInicios = horas.some(h => cabe(estado.fecha, h, dur));
+    guia.hidden = dur === 1 || !hayInicios;
+    guia.textContent = estado.hora
+      ? `Quedaron marcadas las ${dur} horas. Para cambiarlas, toca otra hora.`
+      : `Este servicio dura ${dur} horas. Toca la hora en que quieres empezar y se marcan las ${dur}.`;
     caja.innerHTML = hayInicios ? ""
       : `<p class="vacio">No quedan ${dur > 1 ? dur + " horas seguidas" : "horas"} este día. Elige otro.</p>`;
     if (!hayInicios) return;
     horas.forEach(h => {
-      const b = document.createElement("button");
-      if (estaOcupada(estado.fecha, h)) {
-        b.className = "chip ocupada"; b.disabled = true;
-        b.innerHTML = `${ampm(h)}<small>Reservada</small>`;
-      } else if (!cabe(estado.fecha, h, dur)) {
-        // la hora está libre, pero no alcanzan las horas seguidas que necesita el servicio
-        b.className = "chip ocupada"; b.disabled = true;
-        b.innerHTML = `${ampm(h)}<small>No alcanza</small>`;
+      const b = document.createElement("button"), marcada = marcadas.includes(h);
+      b.dataset.hora = h;
+      if (marcada || cabe(estado.fecha, h, dur)) {
+        b.className = "chip" + (marcada ? " elegido" : "");
+        b.setAttribute("aria-pressed", marcada);
+        b.textContent = ampm(h);
+        b.addEventListener("click", () => tocarHora(h));
       } else {
-        b.className = "chip" + (estado.hora === h ? " elegido" : "");
-        b.innerHTML = dur > 1 ? `${ampm(h)}<small>${dur} h</small>` : ampm(h);
-        b.addEventListener("click", () => {
-          if (estado.reservada) return;
-          estado.hora = h;
-          $$(".chip", caja).forEach(x => x.classList.remove("elegido")); b.classList.add("elegido");
-          abrir(4); actualizarTicket(); irABloque(4);
-          setTimeout(() => $("#fNombre").focus({ preventScroll: true }), 900);
-        });
+        // reservada, o libre pero sin las horas seguidas que necesita el servicio
+        b.className = "chip ocupada"; b.disabled = true;
+        b.innerHTML = `${ampm(h)}<small>${estaOcupada(estado.fecha, h) ? "Reservada" : "No alcanza"}</small>`;
       }
       caja.appendChild(b);
     });
@@ -536,7 +555,7 @@ const CONFIG = JSON.parse(document.getElementById("datos").dataset.config);
     btnTicket.classList.remove("listo");
     btnTicket.textContent = "Reservar hora →";
     $$("#qServicios .chip").forEach(c => c.classList.remove("elegido"));
-    $("#qDias").innerHTML = ""; $("#qHoras").innerHTML = "";
+    $("#qDias").innerHTML = ""; $("#qHoras").innerHTML = ""; $("#qHorasAviso").hidden = true;
     ["#fNombre", "#fFono", "#fNota"].forEach(s => $(s).value = "");
     bloque(1).classList.remove("bloqueado");
     [2, 3, 4].forEach(n => bloque(n).classList.add("bloqueado"));
